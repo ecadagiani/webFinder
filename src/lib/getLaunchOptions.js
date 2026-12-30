@@ -21,6 +21,8 @@ function getLaunchOptions(
         handleSIGHUP: false,
         // Chromium would keep every attachment linked by a page on the disk
         downloadBehavior: { policy: 'deny' },
+        // Puppeteer lets the pages open windows without limit
+        ignoreDefaultArgs: ['--disable-popup-blocking'],
         // Limit of each command to the browser, such as a script in a page that is blocked.
         // Above the timeout of the navigation, which is a command too: it would cut a slow page.
         protocolTimeout: Math.max(

@@ -49,6 +49,17 @@ describe('getLaunchOptions', () => {
         assert.deepEqual(downloadBehavior, { policy: 'deny' });
     });
 
+    it('should let Chromium block the windows that a page opens', () => {
+        const options = getLaunchOptions(
+            { browserLanguage: 'en', browserOptions: {} },
+            {},
+        );
+
+        assert.deepEqual(options.ignoreDefaultArgs, [
+            '--disable-popup-blocking',
+        ]);
+    });
+
     it('should pass the browserOptions of the user', () => {
         const { headless } = getLaunchOptions(
             { browserLanguage: 'en-US', browserOptions: { headless: false } },

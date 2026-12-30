@@ -303,6 +303,7 @@ describe('isSearchWithoutResult', () => {
 describe('Crawler.fetchPage', () => {
     it('should not mark the page as crawled when a link is not saved', async (t) => {
         const crawler = new Crawler({ waitForBodyAppear: false }, 1);
+        crawler.renewPage = t.mock.fn();
         crawler.page = { goto: t.mock.fn(), url: () => 'https://a.com/' };
         crawler._fetchPageData = t.mock.fn(async () => ({
             links: [{ href: 'https://a.com/1', domain: 'a.com', texts: [] }],
@@ -319,13 +320,68 @@ describe('Crawler.fetchPage', () => {
         assert.equal(crawler.mongoManager.saveCrawledPage.mock.callCount(), 0);
     });
 
-    it('should skip a page redirected to an excluded host', async (t) => {
+    it('should take a new tab for each page', async (t) => {
+        const crawler = new Crawler({ waitForBodyAppear: false }, 1);
+        const newTab = { goto: t.mock.fn(), url: () => 'https://a.com/' };
+        crawler.renewPage = () => {
+            crawler.page = newTab;
+        };
+        crawler._fetchPageData = () => ({ links: [] });
+        crawler.mongoManager = { saveCrawledPage: t.mock.fn() };
+
+        await crawler.fetchPage({ url: 'https://a.com/' });
+
+        assert.equal(newTab.goto.mock.callCount(), 1);
+    });
+
+    it('should skip a page redirected to an excluded host that answers with an error', async (t) => {
         const crawler = new Crawler(
             { domainWhitelist: ['b.com'], start: 'https://a.com/' },
             1,
         );
         crawler.log = t.mock.fn();
-        crawler.page = { goto: t.mock.fn(), url: () => 'https://b.com/' };
+        crawler.renewPage = t.mock.fn();
+        crawler.page = {
+            goto: () => ({ url: () => 'https://b.com/', status: () => 503 }),
+            url: () => 'chrome-error://chromewebdata/',
+        };
+        crawler.mongoManager = { saveSkippedPage: t.mock.fn() };
+
+        const pages = await crawler.fetchPage({ url: 'https://a.com/' });
+
+        assert.deepEqual(pages, []);
+        assert.equal(crawler.mongoManager.saveSkippedPage.mock.callCount(), 1);
+    });
+
+    it('should refuse a page answered with a temporary error', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.renewPage = t.mock.fn();
+        crawler.page = {
+            goto: () => ({ url: () => 'https://a.com/', status: () => 503 }),
+        };
+
+        await assert.rejects(crawler.fetchPage({ url: 'https://a.com/' }), {
+            message: 'HTTP status 503',
+            isNavigationError: true,
+            httpStatus: 503,
+        });
+    });
+
+    it('should skip a page that leads to an excluded host once it is loaded', async (t) => {
+        const crawler = new Crawler(
+            {
+                domainWhitelist: ['b.com'],
+                start: 'https://a.com/',
+                waitForBodyAppear: false,
+            },
+            1,
+        );
+        crawler.log = t.mock.fn();
+        crawler.renewPage = t.mock.fn();
+        crawler.page = {
+            goto: () => ({ url: () => 'https://a.com/', status: () => 200 }),
+            url: () => 'https://b.com/',
+        };
         crawler._fetchPageData = t.mock.fn();
         crawler.mongoManager = { saveSkippedPage: t.mock.fn() };
 
@@ -343,8 +399,9 @@ describe('Crawler.fetchPage', () => {
 describe('Crawler.fetchPage on an error without content', () => {
     it('should store the page without reading the page of Chromium', async (t) => {
         const crawler = new Crawler({}, 1);
+        crawler.renewPage = t.mock.fn();
         crawler.page = {
-            goto: () => ({ status: () => 404 }),
+            goto: () => ({ url: () => 'https://a.com/', status: () => 404 }),
             url: () => 'chrome-error://chromewebdata/',
             waitForSelector: t.mock.fn(),
         };
@@ -365,54 +422,16 @@ describe('Crawler.fetchPage on an error without content', () => {
 });
 
 describe('Crawler.__navigate', () => {
-    it('should leave the page first when only the route changes', async (t) => {
-        const crawler = new Crawler({}, 1);
-        const goto = t.mock.fn(() => null);
-        crawler.page = { goto, url: () => 'https://a.com/#/one' };
-
-        await crawler.__navigate('https://a.com/#/two');
-
-        assert.deepEqual(
-            goto.mock.calls.map((call) => call.arguments[0]),
-            ['about:blank', 'https://a.com/#/two'],
-        );
-    });
-
-    it('should mark an error of the navigation', async (t) => {
+    it('should mark an error of the navigation', async () => {
         const crawler = new Crawler({}, 1);
         crawler.page = {
-            url: () => 'about:blank',
-            goto: t.mock.fn(() => Promise.reject(new Error('timeout'))),
+            goto: () => Promise.reject(new Error('timeout')),
         };
 
         await assert.rejects(crawler.__navigate('https://a.com/'), {
             message: 'timeout',
             isNavigationError: true,
         });
-    });
-
-    it('should refuse a page answered with a temporary error', async (t) => {
-        const crawler = new Crawler({}, 1);
-        crawler.page = {
-            url: () => 'about:blank',
-            goto: t.mock.fn(() => ({ status: () => 503 })),
-        };
-
-        await assert.rejects(crawler.__navigate('https://a.com/'), {
-            message: 'HTTP status 503',
-            isNavigationError: true,
-            httpStatus: 503,
-        });
-    });
-
-    it('should accept a missing page', async (t) => {
-        const crawler = new Crawler({}, 1);
-        crawler.page = {
-            url: () => 'about:blank',
-            goto: t.mock.fn(() => ({ status: () => 404 })),
-        };
-
-        await assert.doesNotReject(crawler.__navigate('https://a.com/'));
     });
 });
 
@@ -457,8 +476,8 @@ describe('Crawler.__tryToFetchPage', () => {
         const crawler = new Crawler({}, 1);
         crawler.logError = t.mock.fn();
         crawler.browser = { connected: true };
+        crawler.renewPage = t.mock.fn();
         crawler.page = {
-            url: () => 'about:blank',
             goto: t.mock.fn(() =>
                 Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED')),
             ),
@@ -520,8 +539,8 @@ describe('Crawler.__tryToFetchPage', () => {
         const crawler = new Crawler({}, 1);
         crawler.log = t.mock.fn();
         crawler.browser = { connected: true };
+        crawler.renewPage = t.mock.fn();
         crawler.page = {
-            url: () => 'about:blank',
             goto: () => Promise.reject(new Error('net::ERR_ABORTED')),
         };
         crawler.mongoManager = { saveSkippedPage: t.mock.fn() };
@@ -552,51 +571,23 @@ describe('Crawler.__tryToFetchPage', () => {
 });
 
 describe('Crawler.__recoverBrowser', () => {
-    it('should only open a new page when the browser answers', async (t) => {
+    it('should keep a browser that answers', async (t) => {
         const crawler = new Crawler({ maxErrorFetchPage: 3 }, 1);
         crawler.browser = { connected: true };
-        crawler.page = { isClosed: () => false, close: t.mock.fn() };
-        crawler.closeBrowser = t.mock.fn();
-        crawler.initBrowser = t.mock.fn();
-        crawler.initPage = t.mock.fn();
+        crawler.restartBrowser = t.mock.fn();
 
         await crawler.__recoverBrowser(0);
 
-        assert.equal(crawler.closeBrowser.mock.callCount(), 0);
-        assert.equal(crawler.initBrowser.mock.callCount(), 0);
-        assert.equal(crawler.initPage.mock.callCount(), 1);
+        assert.equal(crawler.restartBrowser.mock.callCount(), 0);
     });
 
-    it('should close and restart a disconnected browser', async (t) => {
+    it('should restart a disconnected browser', async (t) => {
         const crawler = new Crawler({ maxErrorFetchPage: 3 }, 1);
         crawler.browser = { connected: false };
-        crawler.closeBrowser = t.mock.fn();
-        crawler.initBrowser = t.mock.fn();
-        crawler.initPage = t.mock.fn();
+        crawler.restartBrowser = t.mock.fn();
 
         await crawler.__recoverBrowser(0);
 
-        assert.equal(crawler.closeBrowser.mock.callCount(), 1);
-        assert.equal(crawler.initBrowser.mock.callCount(), 1);
-        assert.equal(crawler.initPage.mock.callCount(), 1);
-    });
-
-    it('should restart the browser when its page cannot be closed', async (t) => {
-        const crawler = new Crawler({ maxErrorFetchPage: 3 }, 1);
-        crawler.logError = t.mock.fn();
-        crawler.browser = { connected: true };
-        crawler.page = {
-            isClosed: () => false,
-            close: () => Promise.reject(new Error('no answer')),
-        };
-        crawler.closeBrowser = t.mock.fn();
-        crawler.initBrowser = t.mock.fn();
-        crawler.initPage = t.mock.fn();
-
-        await crawler.__recoverBrowser(0);
-
-        assert.equal(crawler.closeBrowser.mock.callCount(), 1);
-        assert.equal(crawler.initBrowser.mock.callCount(), 1);
-        assert.equal(crawler.initPage.mock.callCount(), 1);
+        assert.equal(crawler.restartBrowser.mock.callCount(), 1);
     });
 });

@@ -15,6 +15,8 @@ describe('Odd pages', () => {
             uninterestingTag: [{ tag: '^last:', impact: -10 }],
             searchSelectors: [
                 { tag: 'after-leaving', selector: '#after-leaving' },
+                { tag: 'slow', selector: '#slow' },
+                { tag: 'after-popup-empty', selector: '#after-popup-empty' },
                 { tag: 'route-one', selector: '#route-one' },
                 { tag: 'route-two', selector: '#route-two' },
                 { tag: 'excluded', selector: '#excluded' },
@@ -68,6 +70,62 @@ describe('Odd pages', () => {
             assert.deepEqual(getState('http://odd.test/popup.html'), isFetched);
             // sent by the window 1.5 seconds after its load
             assert.deepEqual(getRequestsOf('http://odd.test/still-open'), []);
+        });
+
+        it('should close a window whose script never ends', () => {
+            const url = 'http://odd.test/popup-endless.html';
+
+            assert.deepEqual(getState(url), isFetched);
+            assert.equal(
+                getRequestsOf('http://blocking.test/endless-window.html')
+                    .length,
+                1,
+            );
+            // sent by the window 3 seconds after its load
+            assert.deepEqual(
+                getRequestsOf('http://blocking.test/still-endless'),
+                [],
+            );
+        });
+
+        it('should protect the next page from a window without content', () => {
+            const url = 'http://odd.test/after-popup-empty.html';
+
+            assert.equal(getRequestsOf('http://odd.test/no-content').length, 1);
+            assert.deepEqual(getPage(url).matchTags, ['after-popup-empty']);
+            assert.equal(getPage('http://odd.test/injected.html'), undefined);
+        });
+
+        it('should read the next page when a page refreshes itself', () => {
+            const url = 'http://odd.test/slow-after-refresh';
+
+            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getPage(url).matchTags, ['slow']);
+        });
+
+        it('should read the next page when a page navigates as it is left', () => {
+            const url = 'http://odd.test/slow-after-return';
+
+            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getPage(url).matchTags, ['slow']);
+        });
+
+        it('should read nothing from an excluded domain reached by a script', () => {
+            const url = 'http://odd.test/late-excluded.html';
+
+            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getPage(url).matchTags, []);
+            assert.match(
+                logs,
+                /page skipped: redirected to excluded\.test - http:\/\/odd\.test\/late-excluded\.html/,
+            );
+        });
+
+        it('should not match the error page of Chromium reached by a script', () => {
+            const url = 'http://odd.test/late-unknown.html';
+
+            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getPage(url).matchTags, []);
         });
 
         it('should clean and cut the message of an error thrown by a page', () => {
@@ -125,6 +183,10 @@ describe('Odd pages', () => {
                 .filter((url) => !new URL(url).hostname.endsWith('.test'));
 
             assert.deepEqual(privateUrls, []);
+            assert.match(
+                logs,
+                /links to private hosts refused \(option crawlPrivateHosts\): mongo, localhost, \[::1\], 192\.168\.1\.1, 169\.254\.169\.254\n/,
+            );
         });
     });
 
@@ -140,6 +202,10 @@ describe('Odd pages', () => {
                 getPage('http://odd.test/linked-by-excluded.html'),
                 undefined,
             );
+        });
+
+        it('should skip a page redirected to an excluded domain that answers with 503', () => {
+            assert.deepEqual(getState('http://odd.test/moved-busy'), isFetched);
         });
 
         it('should put off a page answered with 503', () => {

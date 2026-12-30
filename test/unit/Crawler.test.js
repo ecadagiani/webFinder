@@ -98,6 +98,91 @@ describe('Crawler.closeBrowser', () => {
     });
 });
 
+describe('Crawler.initPage', () => {
+    it('should tell its own tab from the windows of the pages', async (t) => {
+        const crawler = new Crawler({}, 1);
+        const flags = [];
+        crawler.browser = {
+            newPage: async () => {
+                flags.push(crawler.__isOpeningTab);
+                return { on: t.mock.fn() };
+            },
+        };
+
+        await crawler.initPage();
+
+        flags.push(crawler.__isOpeningTab);
+        assert.deepEqual(flags, [true, false]);
+    });
+});
+
+describe('Crawler.renewPage', () => {
+    it('should open the new tab, then close the previous one', async () => {
+        const crawler = new Crawler({}, 1);
+        const calls = [];
+        crawler.page = {
+            isClosed: () => false,
+            close: async () => calls.push('close'),
+        };
+        crawler.initPage = async () => calls.push('open');
+
+        await crawler.renewPage();
+
+        assert.deepEqual(calls, ['open', 'close']);
+    });
+
+    it('should accept a tab closed by its page', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.page = { isClosed: () => true };
+        crawler.initPage = t.mock.fn();
+        crawler.restartBrowser = t.mock.fn();
+
+        await crawler.renewPage();
+
+        assert.equal(crawler.restartBrowser.mock.callCount(), 0);
+    });
+
+    it('should restart a browser that cannot close its tab', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.logError = t.mock.fn();
+        crawler.page = {
+            isClosed: () => false,
+            close: () => Promise.reject(new Error('no answer')),
+        };
+        crawler.initPage = t.mock.fn();
+        crawler.restartBrowser = t.mock.fn();
+
+        await crawler.renewPage();
+
+        assert.equal(crawler.restartBrowser.mock.callCount(), 1);
+    });
+
+    it('should not restart the browser closed by a stop', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.__stopPromise = Promise.resolve();
+        crawler.initPage = () => Promise.reject(new Error('Target closed'));
+        crawler.restartBrowser = t.mock.fn();
+
+        await assert.rejects(crawler.renewPage(), { message: 'Target closed' });
+
+        assert.equal(crawler.restartBrowser.mock.callCount(), 0);
+    });
+});
+
+describe('Crawler.restartBrowser', () => {
+    it('should close the browser, then open another one with a tab', async () => {
+        const crawler = new Crawler({}, 1);
+        const calls = [];
+        crawler.closeBrowser = async () => calls.push('close');
+        crawler.initBrowser = async () => calls.push('launch');
+        crawler.initPage = async () => calls.push('open');
+
+        await crawler.restartBrowser();
+
+        assert.deepEqual(calls, ['close', 'launch', 'open']);
+    });
+});
+
 describe('Crawler.stop', () => {
     it('should tell MongoDB that the crawler has failed', async (t) => {
         const crawler = new Crawler({}, 1);

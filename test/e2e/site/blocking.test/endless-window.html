@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Endless window</title>
+    </head>
+    <body>
+        <script>
+            const start = Date.now();
+            while (Date.now() - start < 3000);
+            const request = new XMLHttpRequest();
+            request.open('GET', '/still-endless', false);
+            request.send();
+            for (;;);
+        </script>
+    </body>
+</html>

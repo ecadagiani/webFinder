@@ -9,13 +9,7 @@ const { calculInterestScore } = require('./calculInterest');
 const { getFailureOutcome, isTemporaryStatus } = require('./getFailureOutcome');
 const { getErrorText } = require('../lib/getErrorText');
 const { getHostFilter, getHostsPattern } = require('../lib/hosts');
-const {
-    wait,
-    getUrlParts,
-    getDomain,
-    isSameDocument,
-    normalizeUrl,
-} = require('../lib/tools');
+const { wait, getUrlParts, getDomain, normalizeUrl } = require('../lib/tools');
 
 async function readLinks(page) {
     return page.evaluate(() => {
@@ -271,35 +265,23 @@ async function __tryToFetchPage(page, errorCount = 0) {
 }
 
 async function __recoverBrowser(errorCount) {
-    let mustRestart = shouldRestartBrowser({
+    const mustRestart = shouldRestartBrowser({
         browserConnected: this.browser.connected,
         errorCount,
         maxErrorFetchPage: this.config.maxErrorFetchPage,
     });
-    if (!mustRestart) {
-        // a page that cannot be closed means that the browser does not answer
-        const isPageClosed = await this.closePage();
-        mustRestart = !isPageClosed;
-    }
-
-    if (mustRestart) {
-        await this.closeBrowser();
-        await this.initBrowser();
-    }
-    await this.initPage();
+    // otherwise a new tab is enough, and fetchPage always takes one
+    if (mustRestart) await this.restartBrowser();
 }
 
 /**
  * Load a page in the browser
- * @throws {Error} with isNavigationError, and httpStatus when the server answers with a temporary error
+ * @return {Promise<HTTPResponse|null>} the last answer, after the redirections of the server
+ * @throws {Error} with isNavigationError
  */
 async function __navigate(url) {
-    let response;
     try {
-        // otherwise the browser does not load the page, and the content of the previous route may still be there
-        if (isSameDocument(this.page.url(), url))
-            await this.page.goto('about:blank');
-        response = await this.page.goto(url, {
+        return await this.page.goto(url, {
             waitUntil: ['load', 'domcontentloaded'],
             timeout: this.config.waitForPageLoadTimeout,
         });
@@ -307,7 +289,12 @@ async function __navigate(url) {
         err.isNavigationError = true;
         throw err;
     }
-    const httpStatus = response?.status();
+}
+
+/**
+ * @throws {Error} with isNavigationError and httpStatus, when the server answers with a temporary error
+ */
+function checkHttpStatus(httpStatus) {
     if (isTemporaryStatus(httpStatus))
         throw Object.assign(new Error(`HTTP status ${httpStatus}`), {
             isNavigationError: true,
@@ -315,23 +302,30 @@ async function __navigate(url) {
         });
 }
 
+/**
+ * Save a page as skipped when it leads to a host that the options refuse
+ * @return {Promise<boolean>} true if the page is skipped
+ */
+async function __skipRefusedRedirection(page, finalUrl) {
+    const refusedHost = getRefusedRedirection(page.url, finalUrl, this.config);
+    if (!refusedHost) return false;
+    this.log(`page skipped: redirected to ${refusedHost} - ${page.url}`);
+    await this.mongoManager.saveSkippedPage(page);
+    return true;
+}
+
 async function fetchPage(page) {
+    await this.renewPage();
+
     // access to the page and set page fetching
     await this.__runPlugins('onFetchPage', page);
 
     this.logTime('time to navigate');
-    await this.__navigate(page.url);
-
-    // Chromium shows its own page in place of an error without content
-    const isBrowserPage = this.page.url().startsWith('chrome-error:');
-    const refusedHost =
-        !isBrowserPage &&
-        getRefusedRedirection(page.url, this.page.url(), this.config);
-    if (refusedHost) {
-        this.log(`page skipped: redirected to ${refusedHost} - ${page.url}`);
-        await this.mongoManager.saveSkippedPage(page);
-        return [];
-    }
+    const response = await this.__navigate(page.url);
+    // before the status, and from the answer: the tab does not show the url of an error without content
+    const answeredUrl = response?.url() ?? this.page.url();
+    if (await this.__skipRefusedRedirection(page, answeredUrl)) return [];
+    checkHttpStatus(response?.status());
 
     if (this.config.waitForBodyAppear) {
         await Promise.all([
@@ -343,6 +337,16 @@ async function fetchPage(page) {
         ]);
     }
     this.logTimeEnd('time to navigate');
+
+    // from here, as the scripts of the page can also have left it
+    const currentUrl = this.page.url();
+    // Chromium shows its own page in place of an error without content, or of an unreachable site
+    const isBrowserPage = currentUrl.startsWith('chrome-error:');
+    if (
+        !isBrowserPage &&
+        (await this.__skipRefusedRedirection(page, currentUrl))
+    )
+        return [];
 
     // fetch DOM data
     this.logTime('time to fetch page data');
@@ -389,6 +393,7 @@ module.exports = {
     __tryToFetchPage,
     __recoverBrowser,
     __navigate,
+    __skipRefusedRedirection,
     fetchPage,
     _fetchPageData,
     selectLinks,

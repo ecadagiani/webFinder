@@ -6,7 +6,6 @@ const {
     getRndInteger,
     getUrlParts,
     getDomain,
-    isSameDocument,
     normalizeUrl,
     getStartUrl,
     getExecutablePath,
@@ -186,22 +185,6 @@ describe('normalizeUrl', () => {
         assert.equal(
             normalizeUrl('https://example.com/#!users'),
             'https://example.com/#!users',
-        );
-    });
-});
-
-describe('isSameDocument', () => {
-    it('should accept two routes of an application', () => {
-        assert.equal(
-            isSameDocument('https://a.com/app#/one', 'https://a.com/app#/two'),
-            true,
-        );
-    });
-
-    it('should refuse two pages', () => {
-        assert.equal(
-            isSameDocument('https://a.com/one', 'https://a.com/two'),
-            false,
         );
     });
 });

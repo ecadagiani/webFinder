@@ -7,34 +7,46 @@ describe('closePopup', () => {
     it('should close a page opened by another page', async (t) => {
         const close = t.mock.fn();
 
-        await closePopup({
-            type: () => 'page',
-            opener: () => ({}),
-            page: async () => ({ close }),
-        });
+        await closePopup(
+            { type: () => 'page', opener: () => ({}), close },
+            true,
+        );
 
         assert.equal(close.mock.callCount(), 1);
     });
 
-    it('should keep the tab of the crawler, which has no opener', async (t) => {
+    it('should close a page that hides its opener', async (t) => {
         const close = t.mock.fn();
 
-        await closePopup({
-            type: () => 'page',
-            opener: () => undefined,
-            page: async () => ({ close }),
-        });
+        await closePopup(
+            { type: () => 'page', opener: () => undefined, close },
+            false,
+        );
+
+        assert.equal(close.mock.callCount(), 1);
+    });
+
+    it('should keep the tab that the crawler opens', async (t) => {
+        const close = t.mock.fn();
+
+        await closePopup(
+            { type: () => 'page', opener: () => undefined, close },
+            true,
+        );
 
         assert.equal(close.mock.callCount(), 0);
     });
 
     it('should ignore a page that is already closed', async () => {
         await assert.doesNotReject(
-            closePopup({
-                type: () => 'page',
-                opener: () => ({}),
-                page: () => Promise.reject(new Error('Target closed')),
-            }),
+            closePopup(
+                {
+                    type: () => 'page',
+                    opener: () => ({}),
+                    close: () => Promise.reject(new Error('Target closed')),
+                },
+                false,
+            ),
         );
     });
 });

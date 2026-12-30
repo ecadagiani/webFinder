@@ -26,6 +26,7 @@ const {
     __recoverBrowser,
     checkSelectorSyntax,
     __navigate,
+    __skipRefusedRedirection,
     _fetchPageData,
     fetchPage,
 } = require('./CrawlerFetchPage');
@@ -48,6 +49,7 @@ class Crawler {
         this.__url = '';
         this.__plugins = [];
         this.__stopPromise = null;
+        this.__isOpeningTab = false;
 
         this.error = error.bind(this);
         this.logError = logError.bind(this);
@@ -58,6 +60,7 @@ class Crawler {
         this.__tryToFetchPage = __tryToFetchPage.bind(this);
         this.__recoverBrowser = __recoverBrowser.bind(this);
         this.__navigate = __navigate.bind(this);
+        this.__skipRefusedRedirection = __skipRefusedRedirection.bind(this);
         this.fetchPage = fetchPage.bind(this);
         this._fetchPageData = _fetchPageData.bind(this);
         this.__getRandomSearchEngineUrl = __getRandomSearchEngineUrl.bind(this);
@@ -99,11 +102,18 @@ class Crawler {
             getLaunchOptions(this.config, process.env),
         );
         // the windows opened by a page would run their scripts for ever, and could control the next pages
-        this.browser.on('targetcreated', closePopup);
+        this.browser.on('targetcreated', (target) =>
+            closePopup(target, this.__isOpeningTab),
+        );
     }
 
     async initPage() {
-        this.page = await this.browser.newPage();
+        this.__isOpeningTab = true;
+        try {
+            this.page = await this.browser.newPage();
+        } finally {
+            this.__isOpeningTab = false;
+        }
         // a dialog blocks its page until it is closed
         this.page.on('dialog', closeDialog);
     }
@@ -121,19 +131,29 @@ class Crawler {
         }
     }
 
+    async restartBrowser() {
+        await this.closeBrowser();
+        await this.initBrowser();
+        await this.initPage();
+    }
+
     /**
-     * @return {Promise<boolean>} false when the browser does not answer
+     * Take a new tab: the scripts of a page could cancel or replace the load of the next one
      */
-    async closePage() {
-        const { page } = this;
-        this.page = null;
-        if (!page || page.isClosed()) return true;
+    async renewPage() {
+        const previousPage = this.page;
         try {
-            await withTimeout(page.close(), CLOSE_TIMEOUT);
-            return true;
+            // before the close: a window opened by the closing page would pass for the new tab
+            await this.initPage();
+            if (!previousPage.isClosed())
+                await withTimeout(previousPage.close(), CLOSE_TIMEOUT);
         } catch (err) {
-            this.logError('an error occured in closePage', err.message);
-            return false;
+            if (this.isStopping) throw err;
+            this.logError(
+                'the browser does not answer, restart it:',
+                err.message,
+            );
+            await this.restartBrowser();
         }
     }
 
