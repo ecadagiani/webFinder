@@ -1,5 +1,4 @@
 const { chain, get, uniq, head } = require('lodash');
-const { wait, getUrlParts } = require('@ecadagiani/jstools');
 
 const {
     basicNavigationErrorCode,
@@ -7,7 +6,7 @@ const {
     crawlerStatusType,
 } = require('../constants/crawlerconstants');
 const { calculInterestScore } = require('./calculInterest');
-const { getDomain } = require('../lib/tools');
+const { wait, getUrlParts, getDomain } = require('../lib/tools');
 
 async function fetchLinks(
     page,

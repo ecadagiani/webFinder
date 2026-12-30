@@ -1,4 +1,4 @@
-const { getRndInteger } = require('@ecadagiani/jstools');
+const { getRndInteger } = require('../lib/tools');
 
 async function calculTagsArrayScore(tagsArray, text) {
     return await Promise.reduce(

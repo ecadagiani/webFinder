@@ -1,7 +1,6 @@
 const puppeteer = require('puppeteer');
 const { get } = require('lodash');
 const axios = require('axios');
-const { wait, performance } = require('@ecadagiani/jstools');
 
 const defaultConfig = require('../constants/defaultConfig');
 const {
@@ -11,7 +10,7 @@ const {
 
 const MongoManager = require('../mongo/MongoManager');
 const { loadPlugins, runPlugin } = require('../lib/toolsPlugins');
-const { promiseFunction } = require('../lib/tools');
+const { wait } = require('../lib/tools');
 const { initConfig } = require('../lib/initConfig');
 
 const {

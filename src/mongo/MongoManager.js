@@ -1,10 +1,9 @@
 const mongoose = require('mongoose');
 const { head, get } = require('lodash');
 const createSemaphore = require('semaphore');
-const { wait } = require('@ecadagiani/jstools');
 const PageSchema = require('./PageSchema');
 const DomainSchema = require('./DomainSchema');
-const { getDomain } = require('../lib/tools');
+const { wait, getDomain } = require('../lib/tools');
 
 mongoose.set('useUnifiedTopology', true);
 mongoose.set('useFindAndModify', false);

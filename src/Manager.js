@@ -3,7 +3,6 @@ const bodyParser = require('body-parser');
 const cors = require('cors');
 const { findIndex } = require('lodash');
 const childProcess = require('child_process');
-const { wait } = require('@ecadagiani/jstools');
 
 const defaultConfig = require('./constants/defaultConfig');
 const {
@@ -11,6 +10,7 @@ const {
     managerPluginsFolderPath,
 } = require('./constants/crawlerconstants');
 const { initConfig } = require('./lib/initConfig');
+const { wait } = require('./lib/tools');
 const { loadPlugins, runPlugin } = require('./lib/toolsPlugins');
 const config = require('../config.json');
 const MongoManager = require('./mongo/MongoManager');

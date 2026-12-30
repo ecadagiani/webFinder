@@ -1,5 +1,5 @@
 const { get, chain, template, uniq, find } = require('lodash');
-const { getRndInteger, drawWithoutDuplicate } = require('@ecadagiani/jstools');
+const { getRndInteger, drawWithoutDuplicate } = require('../lib/tools');
 const {
     searchEngineUrl,
     crawlerStatusType,
