@@ -6,6 +6,7 @@ const {
     getRndInteger,
     getUrlParts,
     getDomain,
+    getStartUrl,
     getExecutablePath,
 } = require('../../src/lib/tools');
 
@@ -107,5 +108,28 @@ describe('getExecutablePath', () => {
         );
 
         assert.equal(path, '/env/chrome');
+    });
+});
+
+describe('getStartUrl', () => {
+    it('should give the same url to every crawler when there is only one', () => {
+        assert.equal(
+            getStartUrl('https://example.com/', 3),
+            'https://example.com/',
+        );
+    });
+
+    it('should give the first url to the first crawler', () => {
+        assert.equal(
+            getStartUrl(['https://a.com/', 'https://b.com/'], 1),
+            'https://a.com/',
+        );
+    });
+
+    it('should take the urls in turn when there are more crawlers than urls', () => {
+        assert.equal(
+            getStartUrl(['https://a.com/', 'https://b.com/'], 4),
+            'https://b.com/',
+        );
     });
 });

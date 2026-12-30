@@ -61,6 +61,17 @@ function getDomain(url) {
 }
 
 /**
+ * Each crawler starts from one url: when there are more crawlers than urls, the urls are taken in turn
+ * @param {string|Array<string>} start
+ * @param {number} crawlerId - starts at 1
+ * @return {string}
+ */
+function getStartUrl(start, crawlerId) {
+    if (!Array.isArray(start)) return start;
+    return start[(crawlerId - 1) % start.length];
+}
+
+/**
  * Path of the browser: the config wins over the environment
  */
 function getExecutablePath(browserOptions, env) {
@@ -73,5 +84,6 @@ module.exports = {
     getRndInteger,
     getUrlParts,
     getDomain,
+    getStartUrl,
     getExecutablePath,
 };
