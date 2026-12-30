@@ -1,5 +1,6 @@
 const { findIndex } = require('lodash');
 const childProcess = require('child_process');
+const path = require('path');
 
 const defaultConfig = require('./constants/defaultConfig');
 const {
@@ -58,7 +59,10 @@ class Manager {
 
     async __startCrawler(id) {
         this.log(`start crawler ${id}`);
-        const process = childProcess.fork('./src/startCrawler.js', [id]);
+        const process = childProcess.fork(
+            path.join(__dirname, 'startCrawler.js'),
+            [id],
+        );
         process.on('error', async (err) => {
             this.log(`crawler ${id} error:`, err);
             await wait(this.config.crawlerProcessExitWait);
