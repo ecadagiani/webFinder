@@ -7,6 +7,7 @@ const {
     getRefusedRedirection,
     getRefusedPrivateHosts,
     isSearchWithoutResult,
+    checkSelectorSyntax,
     mergeMatches,
     shouldRestartBrowser,
 } = require('../../src/Crawler/CrawlerFetchPage');
@@ -230,6 +231,30 @@ describe('getRefusedPrivateHosts', () => {
         );
 
         assert.deepEqual(hosts, ['mongo']);
+    });
+});
+
+describe('checkSelectorSyntax', () => {
+    it('should name the selector that the browser refuses', async () => {
+        await assert.rejects(
+            checkSelectorSyntax(
+                { evaluate: async () => 'div[' },
+                { searchSelectors: [] },
+            ),
+            {
+                message:
+                    'The option "searchSelectors" holds an invalid CSS selector: "div["',
+            },
+        );
+    });
+
+    it('should accept the selectors that the browser accepts', async () => {
+        await assert.doesNotReject(
+            checkSelectorSyntax(
+                { evaluate: async () => undefined },
+                { searchSelectors: [] },
+            ),
+        );
     });
 });
 

@@ -1,5 +1,6 @@
 const { concat, chain } = require('lodash');
 const { searchEngineDomain } = require('../constants/crawlerconstants');
+const { compileDomainScoreFunction } = require('./compileDomainScoreFunction');
 
 /**
  * Puppeteer renamed ignoreHTTPSErrors to acceptInsecureCerts: keep the value of older user configs
@@ -21,9 +22,18 @@ function initConfig(userConfig, defaultConfig) {
             ...defaultConfig.browserOptions,
             ...renameIgnoreHTTPSErrors(userConfig.browserOptions || {}),
         },
+        interestRandRange:
+            userConfig.interestRandRange === null
+                ? null // no random part
+                : {
+                      ...defaultConfig.interestRandRange,
+                      ...userConfig.interestRandRange,
+                  },
     };
 
-    const configFunction = eval(config.domainScoreFunction);
+    const configFunction = compileDomainScoreFunction(
+        config.domainScoreFunction,
+    );
     config.domainScoreFunction = (domain, nbFetch) => {
         if (domain === searchEngineDomain) return 0;
         return configFunction(domain, nbFetch);

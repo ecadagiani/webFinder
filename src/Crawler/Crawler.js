@@ -24,6 +24,7 @@ const {
 const {
     __tryToFetchPage,
     __recoverBrowser,
+    checkSelectorSyntax,
     __navigate,
     _fetchPageData,
     fetchPage,
@@ -79,6 +80,8 @@ class Crawler {
         this.__setStatus(Crawler.statusType.initialising);
         await this.initBrowser();
         await this.initPage();
+        // before any claim: each page would fail
+        await checkSelectorSyntax(this.page, this.config);
 
         this.mongoManager = new MongoManager(this.config, `Crawler ${this.id}`);
         await this.mongoManager.init();

@@ -114,6 +114,28 @@ function getRefusedPrivateHosts(links, { crawlPrivateHosts, start }) {
     );
 }
 
+/**
+ * Only a browser can tell whether a CSS selector is valid
+ * @throws {Error} that names the first invalid selector
+ */
+async function checkSelectorSyntax(page, { searchSelectors }) {
+    const invalidSelector = await page.evaluate((selectors) => {
+        const isInvalid = ({ selector }) => {
+            try {
+                document.querySelector(selector);
+                return false;
+            } catch {
+                return true;
+            }
+        };
+        return selectors.find(isInvalid)?.selector;
+    }, searchSelectors);
+    if (invalidSelector !== undefined)
+        throw new Error(
+            `The option "searchSelectors" holds an invalid CSS selector: "${invalidSelector}"`,
+        );
+}
+
 async function checkSearchSelectors(page, { searchSelectors }) {
     const result = await page.evaluate((selectors = []) => {
         const matchedSelectors = selectors.filter(
@@ -372,6 +394,7 @@ module.exports = {
     getRefusedRedirection,
     getRefusedPrivateHosts,
     isSearchWithoutResult,
+    checkSelectorSyntax,
     mergeMatches,
     shouldRestartBrowser,
 };
