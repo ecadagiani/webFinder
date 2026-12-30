@@ -391,6 +391,20 @@ describe('MongoManager', () => {
             assert.equal(page.url, 'http://a.test/');
         });
 
+        it('should keep a claim while the manager can still be stopping its crawler', async () => {
+            await manager.insertPage(
+                { url: 'http://a.test/' },
+                { saveDomain: true },
+            );
+            // more than loopMaxTimeout (60 s), less than the whole duration of a claim (67 s)
+            await manager.updatePage(
+                { url: 'http://a.test/' },
+                { claimedAt: ago(63 * 1000) },
+            );
+
+            assert.equal(await manager.claimBestPage(), null);
+        });
+
         it('should never give the same page to two concurrent claims', async () => {
             await Promise.all(
                 Array.from({ length: 20 }, (_, i) =>
@@ -554,6 +568,29 @@ describe('MongoManager', () => {
             );
 
             assert.equal(await manager.claimSearchPage(url), null);
+        });
+
+        it('should claim a failed search that a stopped crawler had claimed', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                {
+                    $set: {
+                        error: true,
+                        fetchDate: null,
+                        updatedAt: ago(2 * HOUR),
+                    },
+                },
+            );
+            const stoppedManager = new MongoManager(config, 'Test stopped');
+            await stoppedManager.init();
+            const firstClaim = await stoppedManager.claimSearchPage(url);
+            await stoppedManager.close();
+
+            const page = await manager.claimSearchPage(url);
+
+            assert.equal(firstClaim.url, url);
+            assert.equal(page.url, url);
         });
 
         it('should refuse an old search that failed again just now', async () => {
