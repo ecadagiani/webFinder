@@ -9,7 +9,6 @@ describe('Hung crawlers', () => {
         config: {
             nbCrawler: 2,
             start: stuckUrls,
-            waitForPageLoadTimeout: 60000,
             loopMaxTimeout: 8000,
             // before SIGKILL: enough for a clean stop on a loaded machine
             crawlerProcessExitWait: 4000,
@@ -25,7 +24,14 @@ describe('Hung crawlers', () => {
         await stack.sendSignal('STOP', await stack.getCrawlerPid(2));
 
         await stack.waitForFetchedPages(2);
-        const logs = await stack.getLogs();
+        // the first crawler can fetch both pages before the second one is replaced
+        const logs = await stack.waitFor(
+            'second start of crawler 2',
+            async () => {
+                const text = await stack.getLogs();
+                return text.split('start crawler 2').length > 2 && text;
+            },
+        );
         assert.ok(logs.includes('crawler 1 exit (0)'));
         assert.ok(!logs.includes('crawler 1 does not stop'));
         assert.ok(logs.includes('crawler 2 does not stop: kill it'));

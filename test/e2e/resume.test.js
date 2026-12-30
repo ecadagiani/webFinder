@@ -6,6 +6,8 @@ describe('Restart of the container', () => {
     const stack = useStack('resume', {
         config: {
             start: 'http://many.test/1.html',
+            // before SIGKILL: enough for a clean stop on a loaded machine
+            crawlerProcessExitWait: 5000,
         },
     });
 
