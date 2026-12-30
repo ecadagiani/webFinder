@@ -28,7 +28,8 @@ class Manager {
         this.mongoManager = null;
         this.__interval = null;
         this.__plugins = [];
-        this.__isStopping = false;
+        this.isStopping = false;
+        this.__hasFailedCrawler = false;
     }
 
     async init() {
@@ -50,7 +51,7 @@ class Manager {
     }
 
     async start() {
-        if (this.__isStopping) return;
+        if (this.isStopping) return;
         this.__interval = setInterval(() => {
             this.crawlerProcess.forEach(({ id, lastUpdate }) => {
                 if (Date.now() - lastUpdate > this.config.loopMaxTimeout)
@@ -63,9 +64,9 @@ class Manager {
     /**
      * Stop the crawlers, then end this process
      */
-    async stop() {
-        if (this.__isStopping) return;
-        this.__isStopping = true;
+    async stop(exitCode = 0) {
+        if (this.isStopping) return;
+        this.isStopping = true;
         this.log('stopping');
         clearInterval(this.__interval);
 
@@ -82,11 +83,11 @@ class Manager {
         if (this.mongoManager) await this.mongoManager.close();
         this.log('stopped');
         // a plugin can hold a timer or a server that would keep the process alive
-        process.exit(0);
+        process.exit(exitCode);
     }
 
     async __startCrawler(id) {
-        if (this.__isStopping) return;
+        if (this.isStopping) return;
         this.log(`start crawler ${id}`);
         const child = childProcess.fork(
             path.join(__dirname, 'startCrawler.js'),
@@ -97,10 +98,13 @@ class Manager {
         child.on('error', (err) => {
             this.logError(`crawler ${id} error:`, err);
             // otherwise the child runs: only a message or a signal has failed
-            if (!isAlive(child)) onEnd();
+            if (isAlive(child)) return;
+            this.__hasFailedCrawler = true;
+            onEnd();
         });
         child.on('exit', (code, signal) => {
             this.log(`crawler ${id} exit (${signal ?? code})`);
+            if (code !== 0) this.__hasFailedCrawler = true; // null after a signal
             onEnd();
         });
 
@@ -109,7 +113,8 @@ class Manager {
             if (update) this.__updateCrawlerProcess(update);
         });
 
-        // before any await: stop() must know every child
+        // before any await: a signal can call stop() while init() is still starting
+        // crawlers, and stop() must know every child
         this.__updateCrawlerProcess({
             id,
             process: child,
@@ -128,7 +133,7 @@ class Manager {
         const allEnded =
             this.crawlerProcess.length >= this.config.nbCrawler &&
             this.crawlerProcess.every((crawler) => !isAlive(crawler.process));
-        if (allEnded) await this.stop();
+        if (allEnded) await this.stop(this.__hasFailedCrawler ? 1 : 0);
     }
 
     /**
@@ -143,6 +148,8 @@ class Manager {
 
         child.kill('SIGTERM');
         this.logDebug(`crawler ${id} is asked to stop`);
+        // crawlerProcessExitWait must stay above the time that a crawler needs to close its
+        // browser and release its page
         const killTimer = setTimeout(() => {
             this.log(`crawler ${id} does not stop: kill it`);
             child.kill('SIGKILL');

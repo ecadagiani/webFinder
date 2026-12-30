@@ -6,8 +6,13 @@ async function startManager() {
     process.on('SIGTERM', () => manager.stop());
     process.on('SIGINT', () => manager.stop());
 
-    await manager.init();
-    await manager.start();
+    try {
+        await manager.init();
+        await manager.start();
+    } catch (err) {
+        // stop() closes what init() is using, and ends the process itself
+        if (!manager.isStopping) throw err;
+    }
 }
 
 startManager().catch((err) => {
