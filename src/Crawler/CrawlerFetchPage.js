@@ -173,7 +173,7 @@ async function __tryToFetchPage(page, errorCount = 0) {
                 `error on fetch (${errorCount + 1}) - ${err.message}`,
             );
 
-            if (err.message.includes('browser has disconnected')) {
+            if (!this.browser.connected) {
                 await this.initBrowser();
                 await this.initPage();
             } else if (
@@ -209,13 +209,10 @@ async function fetchPage(page) {
     await this.__runPlugins('onFetchPage', page);
 
     this.logTime('time to navigate');
-    await Promise.all([
-        this.page.waitForNavigation({
-            waitUntil: ['load', 'domcontentloaded'],
-            timeout: this.config.waitForPageLoadTimeout,
-        }),
-        this.page.goto(page.url),
-    ]);
+    await this.page.goto(page.url, {
+        waitUntil: ['load', 'domcontentloaded'],
+        timeout: this.config.waitForPageLoadTimeout,
+    });
 
     if (this.config.waitForBodyAppear) {
         // wait for body appear (5sec max), and min 1 sec

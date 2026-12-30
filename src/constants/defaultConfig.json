@@ -7,7 +7,7 @@
     "searchSelectors": [],
     "browserLanguage": "en-US",
     "browserOptions": {
-        "ignoreHTTPSErrors": true,
+        "acceptInsecureCerts": true,
         "headless": true
     },
     "pluginTimeout": 3000,

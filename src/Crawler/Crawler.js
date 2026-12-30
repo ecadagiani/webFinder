@@ -1,4 +1,4 @@
-const puppeteer = require('puppeteer');
+const puppeteer = require('puppeteer-core');
 const { get } = require('lodash');
 const axios = require('axios');
 
@@ -84,6 +84,9 @@ class Crawler {
         const browserOptions = {
             args: [`--lang=${this.config.browserLanguage}`],
             ...this.config.browserOptions,
+            executablePath:
+                this.config.browserOptions.executablePath ||
+                process.env.PUPPETEER_EXECUTABLE_PATH,
         };
         this.browser = await puppeteer.launch(browserOptions);
     }
@@ -96,7 +99,7 @@ class Crawler {
         await this.closePage();
 
         try {
-            if (this.browser && this.browser.isConnected())
+            if (this.browser && this.browser.connected)
                 await this.browser.close();
         } catch (err) {
             this.logError('an error occured in closeBrowser', err.message);
