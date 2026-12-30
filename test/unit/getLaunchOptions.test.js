@@ -13,7 +13,11 @@ describe('getLaunchOptions', () => {
             {},
         );
 
-        assert.deepEqual(args, ['--lang=fr-FR', '--no-sandbox']);
+        assert.deepEqual(args, [
+            '--lang=fr-FR',
+            '--accept-lang=fr-FR',
+            '--no-sandbox',
+        ]);
     });
 
     it('should use a pipe', () => {
@@ -73,5 +77,44 @@ describe('getLaunchOptions', () => {
         );
 
         assert.equal(pipe, false);
+    });
+
+    it('should limit each command to the browser to 30 seconds', () => {
+        const { protocolTimeout } = getLaunchOptions(
+            {
+                browserLanguage: 'en-US',
+                browserOptions: {},
+                waitForPageLoadTimeout: 5000,
+            },
+            {},
+        );
+
+        assert.equal(protocolTimeout, 30000);
+    });
+
+    it('should not cut a navigation before waitForPageLoadTimeout', () => {
+        const { protocolTimeout } = getLaunchOptions(
+            {
+                browserLanguage: 'en-US',
+                browserOptions: {},
+                waitForPageLoadTimeout: 60000,
+            },
+            {},
+        );
+
+        assert.equal(protocolTimeout, 61000);
+    });
+
+    it('should prefer the protocolTimeout of the user', () => {
+        const { protocolTimeout } = getLaunchOptions(
+            {
+                browserLanguage: 'en-US',
+                browserOptions: { protocolTimeout: 90000 },
+                waitForPageLoadTimeout: 5000,
+            },
+            {},
+        );
+
+        assert.equal(protocolTimeout, 90000);
     });
 });

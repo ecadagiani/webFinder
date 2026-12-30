@@ -6,6 +6,7 @@ const {
     getRndInteger,
     getUrlParts,
     getDomain,
+    isSameDocument,
     normalizeUrl,
     getStartUrl,
     getExecutablePath,
@@ -54,7 +55,6 @@ describe('getUrlParts', () => {
             {
                 uriScheme: 'https',
                 extension: 'html',
-                domain: 'example.com',
                 pathname: '/a/page.html',
                 hostname: 'blog.example.com',
                 port: '8080',
@@ -62,16 +62,34 @@ describe('getUrlParts', () => {
         );
     });
 
-    it('should keep both parts of a .co.uk extension in the domain', () => {
-        const { domain } = getUrlParts('https://www.example.co.uk/');
-
-        assert.equal(domain, 'example.co.uk');
-    });
-
     it('should return no extension when the path has none', () => {
         const { extension } = getUrlParts('https://example.com/page');
 
         assert.equal(extension, undefined);
+    });
+
+    it('should return the extension in lower case', () => {
+        const { extension } = getUrlParts('https://example.com/INDEX.HTM');
+
+        assert.equal(extension, 'htm');
+    });
+
+    it('should not take a version for an extension', () => {
+        const { extension } = getUrlParts('https://example.com/docs/3.12');
+
+        assert.equal(extension, undefined);
+    });
+
+    it('should not take the end of a title for an extension', () => {
+        const { extension } = getUrlParts('https://example.com/St._Louis');
+
+        assert.equal(extension, undefined);
+    });
+
+    it('should accept an extension that starts with a digit', () => {
+        const { extension } = getUrlParts('https://example.com/file.7z');
+
+        assert.equal(extension, '7z');
     });
 
     it('should return null for an invalid url', () => {
@@ -168,6 +186,22 @@ describe('normalizeUrl', () => {
         assert.equal(
             normalizeUrl('https://example.com/#!users'),
             'https://example.com/#!users',
+        );
+    });
+});
+
+describe('isSameDocument', () => {
+    it('should accept two routes of an application', () => {
+        assert.equal(
+            isSameDocument('https://a.com/app#/one', 'https://a.com/app#/two'),
+            true,
+        );
+    });
+
+    it('should refuse two pages', () => {
+        assert.equal(
+            isSameDocument('https://a.com/one', 'https://a.com/two'),
+            false,
         );
     });
 });

@@ -90,11 +90,27 @@ class Stack {
     }
 
     /**
+     * Requests received by the site, in order
+     * @return {Promise<Array<{time: number, url: string, language: string, cookie: string}>>}
+     */
+    async getRequestDetails() {
+        const logs = await this.compose('logs', '--no-log-prefix', 'site');
+        return logs
+            .split('\n')
+            .filter((line) => line.startsWith('{'))
+            .map((line) => JSON.parse(line));
+    }
+
+    /**
      * Urls received by the site, in order
      */
     async getRequests() {
-        const logs = await this.compose('logs', '--no-log-prefix', 'site');
-        return logs.split('\n').filter((line) => line.startsWith('http://'));
+        return (await this.getRequestDetails()).map(({ url }) => url);
+    }
+
+    async countRequests(url) {
+        const requests = await this.getRequests();
+        return requests.filter((request) => request === url).length;
     }
 
     async query(expression) {
@@ -106,10 +122,16 @@ class Stack {
     }
 
     /**
-     * Pages of the site stored in MongoDB: the page of the search engine is left out
+     * Pages stored in MongoDB, without the page of the search engine
      */
     async getPages() {
-        return this.query('db.pages.find({ domain: /\\.test$/ }).toArray()');
+        return this.query(
+            `db.pages.find({ domain: { $ne: '${searchEngineDomain}' } }).toArray()`,
+        );
+    }
+
+    async getPage(url) {
+        return this.query(`db.pages.findOne({ url: '${url}' })`);
     }
 
     async getFetchedUrls() {
@@ -127,14 +149,17 @@ class Stack {
     /**
      * A crawler only tries the search engine once it finds no page left:
      * - interestMinimumScoreToFetchDb is -1000 in config.json, so every known page comes first;
-     * - the page of the search engine is then stored as fetched, without any content, only because
-     *   its name does not resolve on the internal network.
+     * - the page of the search engine then fails, because its name does not resolve on the
+     *   internal network.
      */
     async waitForEndOfCrawl() {
         return this.waitFor('end of the crawl', async () =>
             this.query(
-                `db.pages.countDocuments({ domain: '${searchEngineDomain}', fetched: true }) > 0
-                && db.pages.countDocuments({ fetched: false }) === 0`,
+                `db.pages.countDocuments({ fetched: false, error: false }) === 0
+                && db.pages.countDocuments({
+                    domain: '${searchEngineDomain}',
+                    $or: [{ fetched: true }, { error: true }],
+                }) > 0`,
             ),
         );
     }

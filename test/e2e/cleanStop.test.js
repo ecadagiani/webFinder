@@ -25,10 +25,11 @@ describe('Stop of the container', () => {
         const logs = await stack.getLogs();
         assert.ok(logs.includes('crawler 1 exit (0)'));
         assert.ok(logs.includes('Manager:  stopped'));
-        const [{ fetched, error, claimedAt }] = await stack.getPages();
+        const [{ fetched, error, claimedAt, nbTries }] = await stack.getPages();
         assert.deepEqual(
             { fetched, error, claimedAt },
             { fetched: false, error: false, claimedAt: null },
         );
+        assert.ok(!nbTries, 'the stop counts as a try of the page');
     });
 });

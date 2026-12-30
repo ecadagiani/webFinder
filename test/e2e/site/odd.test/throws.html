@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Throws</title>
+    </head>
+    <body>
+        <script>
+            document.querySelectorAll = () => {
+                throw new Error(
+                    'page error\n[2026-01-01] forged line \u001b[2J' +
+                        'x'.repeat(5000),
+                );
+            };
+        </script>
+    </body>
+</html>

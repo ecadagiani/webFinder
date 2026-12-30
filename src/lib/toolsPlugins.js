@@ -1,5 +1,6 @@
 const { readdirSync } = require('fs');
-const { withTimeout } = require('./tools');
+const { getErrorText } = require('./getErrorText');
+const { OPERATION_TIMEOUT, withTimeout } = require('./tools');
 
 function loadPlugins(pluginsFolderPath, constructorParams, logDebug) {
     const plugins = [];
@@ -44,7 +45,29 @@ async function runPlugin({
     );
 }
 
+/**
+ * Call a hook of the plugins of the manager or of a crawler: an error in a plugin does not stop its owner
+ * @param {Manager|Crawler} owner
+ * @param {string} pluginMethod
+ * @param {Array} params
+ */
+async function runOwnerPlugins(owner, pluginMethod, params) {
+    const { pluginTimeout, showPluginTimeoutError } = owner.config;
+    return runPlugin({
+        plugins: owner.__plugins,
+        timeout: pluginTimeout,
+        pluginMethod,
+        params,
+        handleError: (err) => {
+            if (err?.code === OPERATION_TIMEOUT && !showPluginTimeoutError)
+                return;
+            owner.logError('Plugin error:', getErrorText(err));
+        },
+    });
+}
+
 module.exports = {
     loadPlugins,
     runPlugin,
+    runOwnerPlugins,
 };

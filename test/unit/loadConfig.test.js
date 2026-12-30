@@ -26,6 +26,18 @@ describe('loadConfig', () => {
         assert.throws(() => loadConfig('/app/config.json'), /needs a "start"/);
     });
 
+    it('should reject a configuration with a wrong option', (t) => {
+        t.mock.method(
+            fs,
+            'readFileSync',
+            () => '{ "start": "https://example.com/", "nbCrawler": 0 }',
+        );
+
+        assert.throws(() => loadConfig('/app/config.json'), {
+            message: 'The option "nbCrawler" must be an integer above 0',
+        });
+    });
+
     it('should return a valid configuration', (t) => {
         t.mock.method(
             fs,

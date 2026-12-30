@@ -27,7 +27,7 @@ class PluginTest extends CrawlerPlugin {
      * @param page - The pupeeter page instance
      * @param config - The config (config.json)
      * @param url - The page url
-     * @return {{match, matchTags}} match - NB: the page will be marked as match=true, if one or more plugins return true
+     * @return {{match: boolean, matchTags: Array<string>}} the page matches if one or more plugins return match: true in this object. A returned true is ignored.
      */
     match(page, config, url) {}
 

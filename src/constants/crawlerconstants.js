@@ -1,14 +1,5 @@
 const path = require('path');
 
-const basicNavigationErrorCode = {
-    ERR_CERT_COMMON_NAME_INVALID: 'ERR_CERT_COMMON_NAME_INVALID',
-    ERR_NAME_NOT_RESOLVED: 'ERR_NAME_NOT_RESOLVED',
-    ERR_NAME_RESOLUTION_FAILED: 'ERR_NAME_RESOLUTION_FAILED',
-    ERR_CONNECTION_REFUSED: 'ERR_CONNECTION_REFUSED',
-    ERR_TOO_MANY_REDIRECTS: 'ERR_TOO_MANY_REDIRECTS',
-    ERR_ABORTED: 'ERR_ABORTED',
-};
-
 const crawlerStatusType = {
     initial: 'initial',
     initialising: 'initialising',
@@ -18,6 +9,9 @@ const crawlerStatusType = {
     stopped: 'stopped',
 };
 
+// a page is given up after this number of claims without success
+const maxTries = 5;
+
 const searchEngineDomain = 'duckduckgo.com';
 const searchEngineUrl =
     'https://duckduckgo.com/lite?q=${query}&s=${offset}&dc=${offset}&kl=${language}';
@@ -26,7 +20,7 @@ const crawlerPluginsFolderPath = path.join(__dirname, '..', 'plugins');
 const managerPluginsFolderPath = path.join(__dirname, '..', 'managerPlugins');
 
 module.exports = {
-    basicNavigationErrorCode,
+    maxTries,
     searchEngineDomain,
     searchEngineUrl,
     crawlerStatusType,
