@@ -1,14 +1,8 @@
 const mongoose = require('mongoose');
 const { head, get } = require('lodash');
-const createSemaphore = require('semaphore');
 const PageSchema = require('./PageSchema');
 const DomainSchema = require('./DomainSchema');
 const { wait, getDomain } = require('../lib/tools');
-
-mongoose.set('useUnifiedTopology', true);
-mongoose.set('useFindAndModify', false);
-
-const domainUpdateScoreSemaphore = createSemaphore(1);
 
 class MongoManager {
     constructor({ mongo, domainScoreFunction, debug, mongoSampleSize }, id) {
@@ -38,12 +32,11 @@ class MongoManager {
             timeBetweenEachConnectionTry,
         } = this.config;
         const mongoUri = `mongodb://${username}:${password}@${host}:${port}/${database}`;
-        const options = { useNewUrlParser: true, useCreateIndex: true };
 
         const __connect = async (errorCount = 0) => {
             this.debugLog(`try to connect to ${mongoUri}`);
             try {
-                return await mongoose.createConnection(mongoUri, options);
+                return await mongoose.createConnection(mongoUri).asPromise();
             } catch (err) {
                 if (errorCount >= maxConnectionTry) throw err;
                 else {
@@ -84,25 +77,27 @@ class MongoManager {
         return domainToSave;
     }
 
-    _addToNbFetchToDomain(domain, nbFetch = 1) {
-        domainUpdateScoreSemaphore.take(async () => {
-            let mongoDomain = await this.getDomain(domain);
-            await this.__DomainModel.findOneAndUpdate(
+    async _addToNbFetchToDomain(domain, nbFetch = 1) {
+        const mongoDomain = await this.__DomainModel
+            .findOneAndUpdate(
                 { domain },
-                {
-                    $inc: { nbFetch: nbFetch },
-                    score: this.config.domainScoreFunction(
-                        domain,
-                        mongoDomain.nbFetch + nbFetch,
-                    ),
-                },
+                { $inc: { nbFetch } },
                 {
                     setDefaultsOnInsert: true,
                     upsert: true,
+                    returnDocument: 'after',
                 },
-            );
-            domainUpdateScoreSemaphore.leave();
-        });
+            )
+            .lean();
+        await this.__DomainModel.updateOne(
+            { _id: mongoDomain._id },
+            {
+                score: this.config.domainScoreFunction(
+                    domain,
+                    mongoDomain.nbFetch,
+                ),
+            },
+        );
     }
 
     async getDomain(domain) {
@@ -169,7 +164,7 @@ class MongoManager {
             },
             page,
             {
-                new: true,
+                returnDocument: 'after',
             },
         );
 
