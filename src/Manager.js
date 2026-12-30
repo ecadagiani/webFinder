@@ -11,6 +11,7 @@ const { getCrawlerUpdate } = require('./lib/getCrawlerUpdate');
 const { initConfig } = require('./lib/initConfig');
 const { wait } = require('./lib/tools');
 const { loadPlugins, runOwnerPlugins } = require('./lib/toolsPlugins');
+const { getMaxSilence } = require('./mongo/getClaimDuration');
 const MongoManager = require('./mongo/MongoManager');
 
 function isAlive(child) {
@@ -53,9 +54,7 @@ class Manager {
 
     async start() {
         if (this.isStopping) return;
-        // a crawler gives no news while it waits between two pages
-        const maxSilence =
-            this.config.loopMaxTimeout + this.config.timeBetweenTwoFetch;
+        const maxSilence = getMaxSilence(this.config);
         this.__interval = setInterval(() => {
             this.crawlerProcess.forEach(({ id, lastUpdate }) => {
                 if (Date.now() - lastUpdate > maxSilence)

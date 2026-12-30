@@ -378,7 +378,6 @@ async function fetchPage(page) {
         links.map((link) =>
             this.mongoManager.insertPage({
                 url: link.href,
-                domain: link.domain,
                 fetchInterest: link.interestScore,
             }),
         ),

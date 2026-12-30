@@ -22,52 +22,33 @@ function loadPlugins(pluginsFolderPath, constructorParams, logDebug) {
     return plugins;
 }
 
-async function runPlugin({
-    plugins,
-    pluginMethod,
-    params,
-    timeout,
-    handleError,
-}) {
+/**
+ * Call a hook of the plugins of the manager or of a crawler: an error in a plugin does not stop its owner
+ * @param {Manager|Crawler} owner
+ * @param {string} pluginMethod
+ * @param {Array} params
+ * @return {Promise<Array>} the result of each plugin, undefined for one that fails or does not have this hook
+ */
+async function runOwnerPlugins(owner, pluginMethod, params) {
+    const { pluginTimeout, showPluginTimeoutError } = owner.config;
     return Promise.all(
-        plugins.map(async (plugin) => {
+        owner.__plugins.map(async (plugin) => {
             if (typeof plugin[pluginMethod] !== 'function') return undefined;
             try {
                 return await withTimeout(
                     plugin[pluginMethod](...params),
-                    timeout,
+                    pluginTimeout,
                 );
-            } catch (e) {
-                handleError(e);
+            } catch (err) {
+                if (err?.code !== OPERATION_TIMEOUT || showPluginTimeoutError)
+                    owner.logError('Plugin error:', getErrorText(err));
                 return undefined;
             }
         }),
     );
 }
 
-/**
- * Call a hook of the plugins of the manager or of a crawler: an error in a plugin does not stop its owner
- * @param {Manager|Crawler} owner
- * @param {string} pluginMethod
- * @param {Array} params
- */
-async function runOwnerPlugins(owner, pluginMethod, params) {
-    const { pluginTimeout, showPluginTimeoutError } = owner.config;
-    return runPlugin({
-        plugins: owner.__plugins,
-        timeout: pluginTimeout,
-        pluginMethod,
-        params,
-        handleError: (err) => {
-            if (err?.code === OPERATION_TIMEOUT && !showPluginTimeoutError)
-                return;
-            owner.logError('Plugin error:', getErrorText(err));
-        },
-    });
-}
-
 module.exports = {
     loadPlugins,
-    runPlugin,
     runOwnerPlugins,
 };

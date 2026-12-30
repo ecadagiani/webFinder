@@ -3,7 +3,7 @@ const { head } = require('lodash');
 const PageSchema = require('./PageSchema');
 const DomainSchema = require('./DomainSchema');
 const { getMongoUri } = require('./getMongoUri');
-const { getClaimDuration } = require('./getClaimDuration');
+const { getMaxSilence, getClaimDuration } = require('./getClaimDuration');
 const { maxTries, isSearchUrl } = require('../constants/crawlerconstants');
 const { getHostsPattern } = require('../lib/hosts');
 const { wait, getDomain, normalizeUrl } = require('../lib/tools');
@@ -108,15 +108,13 @@ class MongoManager {
             domainScoreFunction,
             debug,
             mongoSampleSize,
-            loopMaxTimeout,
-            timeBetweenTwoFetch,
             domainWhitelist = [],
         } = config;
         this.config = { ...mongo, domainScoreFunction, debug, mongoSampleSize };
         this.__excludedHosts = getHostsPattern(domainWhitelist);
         this.__claimDuration = getClaimDuration(config);
-        // the manager stops a crawler that holds the same page for longer
-        this.__maxCrawlDuration = loopMaxTimeout + timeBetweenTwoFetch;
+        // A hung crawler gets the same SIGTERM as a normal stop: only the age of its claim tells them apart
+        this.__maxCrawlDuration = getMaxSilence(config);
         this.id = id;
         this.__connection = null;
         this.__PageModel = null;
@@ -239,10 +237,11 @@ class MongoManager {
 
     /**
      * Insert a page and its domain, or return the existing page unchanged when its url is known
-     * @param {{url: string, domain?: string, fetchInterest?: number}} page
+     * @param {{url: string, fetchInterest?: number}} page
      * @return {Promise<Object>}
      */
-    async insertPage({ url, domain = getDomain(url), ...pageRest }) {
+    async insertPage({ url, ...pageRest }) {
+        const domain = getDomain(url);
         if (!domain) throw new Error(`Domain recovery failed on url ${url}`);
 
         const normalizedUrl = normalizeUrl(url);
