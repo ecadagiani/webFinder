@@ -1,43 +1,38 @@
-const CrawlerPlugin = require( '../lib/CrawlerPlugin' );
+const CrawlerPlugin = require('../lib/CrawlerPlugin');
 
 class PluginTest extends CrawlerPlugin {
-
-    constructor( ...params ) {
-        super( ...params );
-        this.onInit = this.onInit.bind( this );
-        this.onStart = this.onStart.bind( this );
-        this.onStop = this.onStop.bind( this );
-        this.onFetchPage = this.onFetchPage.bind( this );
-        this.match = this.match.bind( this );
-        this.onPageIsFetched = this.onPageIsFetched.bind( this );
-        this.setNewLink = this.setNewLink.bind( this );
-        this.onNewLink = this.onNewLink.bind( this );
+    constructor(...params) {
+        super(...params);
+        this.onInit = this.onInit.bind(this);
+        this.onStart = this.onStart.bind(this);
+        this.onStop = this.onStop.bind(this);
+        this.onFetchPage = this.onFetchPage.bind(this);
+        this.match = this.match.bind(this);
+        this.onPageIsFetched = this.onPageIsFetched.bind(this);
+        this.setNewLink = this.setNewLink.bind(this);
+        this.onNewLink = this.onNewLink.bind(this);
     }
 
     /**
      * After the crawler is initialized
      */
-    onInit() {
-    }
+    onInit() {}
 
     /**
      * Before the crawler start
      */
-    async onStart() {
-    }
+    async onStart() {}
 
     /**
      * When stop is send to the crawler
      */
-    onStop() {
-    }
+    onStop() {}
 
     /**
      * Before a page was fetched
      * @param {Object} page - page page
      */
-    onFetchPage( page ) {
-    }
+    onFetchPage(page) {}
 
     /**
      * To force the match of an page
@@ -46,8 +41,7 @@ class PluginTest extends CrawlerPlugin {
      * @param url - The page url
      * @return {{match, matchTags}} match - NB: the page will be marked as match=true, if one or more plugins return true
      */
-    match( page, config, url ) {
-    }
+    match(page, config, url) {}
 
     /**
      * After an page was fetched
@@ -58,8 +52,7 @@ class PluginTest extends CrawlerPlugin {
      * @param {string} pageData._id - the page id
      * @param {Array<linkObject>} pageData.links - An object with the key {href, domain, texts, interestScore} for each link in fetched page
      */
-    async onPageIsFetched( pageData ) {
-    }
+    async onPageIsFetched(pageData) {}
 
     /**
      * Before recover the new link. You can return a new url to fetch
@@ -67,7 +60,7 @@ class PluginTest extends CrawlerPlugin {
      * @param {Array<linkObject>} previousFetchedPage - the links fetch in the previous crawled page
      * @return {string|null} return the futur page to fetch
      */
-    setNewLink( previousFetchedPage ) {
+    setNewLink(previousFetchedPage) {
         return null;
     }
 
@@ -75,8 +68,7 @@ class PluginTest extends CrawlerPlugin {
      * After recover the new link to fetch
      * @param {Object} newPage - the new page fetched
      */
-    onNewLink( newPage ) {
-    }
+    onNewLink(newPage) {}
 }
 
 module.exports = PluginTest;
