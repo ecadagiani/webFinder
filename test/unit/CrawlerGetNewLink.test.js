@@ -35,17 +35,59 @@ describe('Crawler.__getNewPage', () => {
         assert.equal(crawler.mongoManager.claimPluginPage.mock.callCount(), 0);
     });
 
-    it('should ignore the url of a plugin that another crawler holds', async () => {
+    it('should ignore the url of a plugin that another crawler holds', async (t) => {
         const crawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
         crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
         crawler.mongoManager = {
             claimPluginPage: () => null,
+            getPage: () => ({ nbTries: 1, retryDate: null }),
             claimPreviousPage: () => ({ url: 'previous page' }),
         };
 
         const page = await crawler.__getNewPage([]);
 
         assert.deepEqual(page, { url: 'previous page' });
+        assert.deepEqual(crawler.log.mock.calls[0].arguments, [
+            'url of a plugin ignored: another crawler holds it - https://a.com/plugin',
+        ]);
+    });
+
+    it('should say that the url of a plugin has no try left', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
+        crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
+        crawler.mongoManager = {
+            claimPluginPage: () => null,
+            getPage: () => ({ nbTries: 5, retryDate: null }),
+            claimPreviousPage: () => ({ url: 'previous page' }),
+        };
+
+        await crawler.__getNewPage([]);
+
+        assert.deepEqual(crawler.log.mock.calls[0].arguments, [
+            'url of a plugin ignored: no try left (5) - https://a.com/plugin',
+        ]);
+    });
+
+    it('should say when the url of a plugin waits for its next try', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
+        crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
+        crawler.mongoManager = {
+            claimPluginPage: () => null,
+            getPage: () => ({
+                nbTries: 1,
+                retryDate: new Date('2100-01-01T10:00:00Z'),
+            }),
+            claimPreviousPage: () => ({ url: 'previous page' }),
+        };
+
+        await crawler.__getNewPage([]);
+
+        assert.deepEqual(crawler.log.mock.calls[0].arguments, [
+            'url of a plugin ignored: next try after 2100-01-01T10:00:00.000Z - https://a.com/plugin',
+        ]);
     });
 
     it('should take a link of the previous page before the rest of the database', async (t) => {

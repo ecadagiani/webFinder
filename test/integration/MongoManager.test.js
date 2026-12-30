@@ -557,6 +557,24 @@ describe('MongoManager', () => {
             assert.equal(await manager.claimPluginPage(url), null);
         });
 
+        it('should refuse to a plugin a page that waits for its next try', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { error: true, nbTries: 1, retryDate: later(MINUTE) } },
+            );
+
+            assert.equal(await manager.claimPluginPage(url), null);
+        });
+
+        it('should find a page from any form of its url', async () => {
+            await manager.insertPage({ url });
+
+            const page = await manager.getPage('http://a.test#part');
+
+            assert.equal(page.url, url);
+        });
+
         it('should give the try back at a normal stop', async () => {
             const stoppedManager = new MongoManager(config, 'Test stopped');
             await stoppedManager.init();

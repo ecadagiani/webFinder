@@ -327,7 +327,7 @@ class MongoManager {
     }
 
     async getPage(url) {
-        return this.__PageModel.findOne({ url }).lean();
+        return this.__PageModel.findOne({ url: normalizeUrl(url) }).lean();
     }
 
     /**
@@ -406,10 +406,12 @@ class MongoManager {
     }
 
     /**
-     * Claim a page that a plugin asks for, even if it is already fetched or waiting for its next try
+     * Claim a page that a plugin asks for, even if it is already fetched
+     * @return {Promise<Object|null>} null if it is given up or waits for its next try, or if another crawler holds it
      */
     async claimPluginPage(url) {
-        return this.insertAndClaimPage(url, { nbTries: { $lt: maxTries } });
+        const { nbTries, retryDate } = getCrawlableCondition();
+        return this.insertAndClaimPage(url, { nbTries, retryDate });
     }
 
     /**
