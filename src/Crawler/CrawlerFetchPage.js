@@ -1,9 +1,8 @@
-const { chain, get, uniq, head } = require('lodash');
+const { chain, compact, get, uniq, head } = require('lodash');
 
 const {
     basicNavigationErrorCode,
     searchEngineDomain,
-    crawlerStatusType,
 } = require('../constants/crawlerconstants');
 const { calculInterestScore } = require('./calculInterest');
 const { wait, getUrlParts, getDomain } = require('../lib/tools');
@@ -96,6 +95,32 @@ async function getPageLanguage(page, url, { interestLanguage }) {
     });
 }
 
+/**
+ * @param {{match: boolean, matchTags: Array<string>}} selectorsMatch
+ * @param {Array} pluginMatchs - result of the match hook of each plugin
+ */
+function mergeMatches(selectorsMatch, pluginMatchs) {
+    const matchs = [selectorsMatch, ...pluginMatchs].filter((x) =>
+        get(x, 'match', false),
+    );
+    return {
+        match: matchs.length > 0,
+        matchTags: uniq(compact(matchs.flatMap(({ matchTags }) => matchTags))),
+    };
+}
+
+/**
+ * After an error, a new page is enough while the browser answers.
+ * The browser is always restarted before the last attempt.
+ */
+function shouldRestartBrowser({
+    browserConnected,
+    errorCount,
+    maxErrorFetchPage,
+}) {
+    return !browserConnected || errorCount === maxErrorFetchPage - 2;
+}
+
 async function _fetchPageData(url) {
     const getMatch = async () => {
         const [
@@ -106,20 +131,10 @@ async function _fetchPageData(url) {
             this.__runPlugins('match', this.page, this.config, url),
         ]);
 
-        const match =
-            matchSelectors ||
-            !!(pluginMatchs || []).find((x) => get(x, 'match', false));
-        const matchTagsPlugins = chain(pluginMatchs || [])
-            .filter((x) => get(x, 'match', false))
-            .map(({ matchTags }) => matchTags)
-            .flatten()
-            .value();
-        const matchTags = uniq([...matchTagsSelectors, ...matchTagsPlugins]);
-
-        return {
-            match,
-            matchTags,
-        };
+        return mergeMatches(
+            { match: matchSelectors, matchTags: matchTagsSelectors },
+            pluginMatchs,
+        );
     };
 
     return {
@@ -132,22 +147,15 @@ async function _fetchPageData(url) {
 }
 
 async function __tryToFetchPage(page, errorCount = 0) {
-    if (this.status === crawlerStatusType.stopping) {
-        await this.mongoManager.updatePage(
-            { url: page.url },
-            { fetched: false },
-        );
-        await this.__stopNext();
-        return;
-    }
-    if (this.status === crawlerStatusType.stopped) {
-        return;
-    }
+    if (this.isStopping) return [];
 
     let fetchedPages = [];
     try {
         fetchedPages = await this.fetchPage(page);
     } catch (err) {
+        // the error comes from the browser, closed by the stop
+        if (this.isStopping) return [];
+
         if (this.config.throwError) throw err;
 
         if (err.code === 6001) {
@@ -157,51 +165,53 @@ async function __tryToFetchPage(page, errorCount = 0) {
         }
 
         if (
+            this.browser.connected &&
             Object.values(basicNavigationErrorCode).some((errorCode) =>
                 err.message.includes(errorCode),
             )
         ) {
             await this.mongoManager.updatePage(
                 { url: page.url },
-                { fetched: true },
+                { fetched: true, fetchDate: Date.now(), claimedAt: null },
             );
             return [];
         }
 
-        if (errorCount < this.config.maxErrorFetchPage - 1) {
-            this.logError(
-                `error on fetch (${errorCount + 1}) - ${err.message}`,
-            );
-
-            if (!this.browser.connected) {
-                await this.initBrowser();
-                await this.initPage();
-            } else if (
-                err.message.includes('Execution context was destroyed')
-            ) {
-                await this.initPage();
-            } else if (err.message.includes('Session closed')) {
-                await this.initPage();
-            } else if (err.message.includes('Connection closed')) {
-                await this.initPage();
-            } else if (errorCount === this.config.maxErrorFetchPage - 2) {
-                // last error we try to restart browser
-                await this.initBrowser();
-                await this.initPage();
-            }
-
-            return await this.__tryToFetchPage(page, errorCount + 1);
-        }
-
         this.logError(`error on fetch (${errorCount + 1}) - ${err.message}`);
+        // also after the last attempt: the next page needs a working browser
+        await this.__recoverBrowser(errorCount);
+
+        if (errorCount < this.config.maxErrorFetchPage - 1)
+            return await this.__tryToFetchPage(page, errorCount + 1);
+
         await this.mongoManager.updatePage(
             { url: page.url },
-            { fetched: false, error: true, errorMessage: err.toString() },
+            {
+                fetched: false,
+                error: true,
+                errorMessage: err.toString(),
+                claimedAt: null,
+            },
             { addOneToDomain: true },
         );
         // is mandatory to add one to domain, to avoid to crawl bugged domain indefinitely
     }
     return fetchedPages || [];
+}
+
+async function __recoverBrowser(errorCount) {
+    if (
+        shouldRestartBrowser({
+            browserConnected: this.browser.connected,
+            errorCount,
+            maxErrorFetchPage: this.config.maxErrorFetchPage,
+        }) ||
+        !(await this.closePage())
+    ) {
+        await this.closeBrowser();
+        await this.initBrowser();
+    }
+    await this.initPage();
 }
 
 async function fetchPage(page) {
@@ -244,7 +254,7 @@ async function fetchPage(page) {
     }));
     this.logTimeEnd('time to calculate links score');
 
-    await this.__runPlugins('onPageIsFetched', { ...pageData, links, ...page });
+    await this.__runPlugins('onPageIsFetched', { ...page, ...pageData, links });
 
     // save all data
     this.logTime('time to save fetchData in mongo');
@@ -254,6 +264,8 @@ async function fetchPage(page) {
             ...pageData,
             fetched: true,
             fetchDate: Date.now(),
+            error: false,
+            claimedAt: null,
         },
         {
             addOneToDomain: true,
@@ -281,6 +293,9 @@ async function fetchPage(page) {
 
 module.exports = {
     __tryToFetchPage,
+    __recoverBrowser,
     fetchPage,
     _fetchPageData,
+    mergeMatches,
+    shouldRestartBrowser,
 };

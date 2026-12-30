@@ -124,4 +124,23 @@ describe('runPlugin', () => {
         assert.deepEqual(results, [undefined]);
         assert.equal(handleError.mock.callCount(), 0);
     });
+
+    it('should call the method on its plugin', async (t) => {
+        const plugin = {
+            name: 'my plugin',
+            match() {
+                return this.name;
+            },
+        };
+
+        const results = await runPlugin({
+            plugins: [plugin],
+            pluginMethod: 'match',
+            params: [],
+            timeout: 1000,
+            handleError: t.mock.fn(),
+        });
+
+        assert.deepEqual(results, ['my plugin']);
+    });
 });

@@ -31,7 +31,7 @@ function initConfig(userConfig, defaultConfig) {
 
     function mergeConfigArray(arrayKey, doMerge) {
         config[arrayKey] = doMerge
-            ? concat(userConfig[arrayKey], defaultConfig[arrayKey])
+            ? concat(userConfig[arrayKey] ?? [], defaultConfig[arrayKey] ?? [])
             : config[arrayKey];
     }
 
@@ -42,7 +42,7 @@ function initConfig(userConfig, defaultConfig) {
                 if (typeof x === 'string')
                     return { tag: x, impact: defaultImpact };
                 else if (typeof x === 'object' && x.tag) {
-                    return { tag: x.tag, impact: x.impact || defaultImpact };
+                    return { tag: x.tag, impact: x.impact ?? defaultImpact };
                 }
                 return null;
             })
@@ -69,7 +69,7 @@ function initConfig(userConfig, defaultConfig) {
     );
     mergeConfigTagArray(
         'interestTagUrl',
-        config.mergeInterestTagUr,
+        config.mergeInterestTagUrl,
         config.interestTagUrlDefaultImpact,
     );
     mergeConfigTagArray(

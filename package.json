@@ -19,6 +19,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "node test/integration/run.js",
     "docker:dev": "docker compose -f compose.dev.yml up",
     "docker:dev:down": "docker compose -f compose.dev.yml down -v",
     "docker:dev:build": "docker compose -f compose.dev.yml build"

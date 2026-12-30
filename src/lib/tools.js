@@ -3,6 +3,24 @@ function wait(ms) {
 }
 
 /**
+ * Settle like the promise, or reject once the timeout is over
+ */
+async function withTimeout(promise, timeout) {
+    let timer;
+    const timeoutPromise = new Promise((resolve, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`operation timed out after ${timeout} ms`)),
+            timeout,
+        );
+    });
+    try {
+        return await Promise.race([promise, timeoutPromise]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
  * Random integer between min and max, both included
  * @param {number} min
  * @param {number} max
@@ -43,6 +61,17 @@ function getDomain(url) {
 }
 
 /**
+ * Each crawler starts from one url: when there are more crawlers than urls, the urls are taken in turn
+ * @param {string|Array<string>} start
+ * @param {number} crawlerId - starts at 1
+ * @return {string}
+ */
+function getStartUrl(start, crawlerId) {
+    if (!Array.isArray(start)) return start;
+    return start[(crawlerId - 1) % start.length];
+}
+
+/**
  * Path of the browser: the config wins over the environment
  */
 function getExecutablePath(browserOptions, env) {
@@ -51,8 +80,10 @@ function getExecutablePath(browserOptions, env) {
 
 module.exports = {
     wait,
+    withTimeout,
     getRndInteger,
     getUrlParts,
     getDomain,
+    getStartUrl,
     getExecutablePath,
 };
