@@ -47,6 +47,12 @@ async function runTests() {
         ...['docker', 'compose', '--project-name', `${prefix}-build`],
         ...['--file', composeFile],
     ];
+    // now, so that a slow download does not count in the timeout of the tests.
+    // missing: needs no network once the images are there
+    const pullCode = await run(
+        ...[...compose, 'pull', '--policy', 'missing', 'mongo', 'site'],
+    );
+    if (pullCode !== 0) return pullCode;
     const buildCode = await run(...compose, 'build', 'web_finder');
     if (buildCode !== 0) return buildCode;
     return run(
