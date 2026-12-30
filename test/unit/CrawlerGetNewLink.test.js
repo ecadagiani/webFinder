@@ -111,6 +111,77 @@ describe('Crawler.__getNewPage', () => {
     });
 });
 
+describe('Crawler.__getNewPage without search', () => {
+    it('should not search when searchTags is empty', async (t) => {
+        const crawler = new Crawler({ searchTags: [] }, 1);
+        const claimBestPage = t.mock.fn(() => ({ url: 'low score page' }));
+        claimBestPage.mock.mockImplementationOnce(() => null, 0);
+        crawler.mongoManager = {
+            claimPreviousPage: () => null,
+            claimBestPage,
+            claimSearchPage: t.mock.fn(() => ({ url: 'search page' })),
+        };
+
+        const page = await crawler.__getNewPage([]);
+
+        assert.deepEqual(page, { url: 'low score page' });
+        assert.equal(crawler.mongoManager.claimSearchPage.mock.callCount(), 0);
+    });
+});
+
+describe('Crawler.__getRandomSearchEngineUrl', () => {
+    it('should search a tag, from a random position', (t) => {
+        t.mock.method(Math, 'random', () => 0.999);
+        const crawler = new Crawler(
+            {
+                searchTags: ['crawler'],
+                maxCombinationSearchTags: 1,
+                offsetMaxSearchEngine: 30,
+                searchEngineLanguage: 'fr-fr',
+            },
+            1,
+        );
+
+        assert.equal(
+            crawler.__getRandomSearchEngineUrl(),
+            'https://duckduckgo.com/lite?q=crawler&s=30&dc=30&kl=fr-fr',
+        );
+    });
+
+    it('should encode a tag', () => {
+        const crawler = new Crawler(
+            {
+                searchTags: ['R&D c#+'],
+                maxCombinationSearchTags: 1,
+                offsetMaxSearchEngine: 0,
+                searchEngineLanguage: 'fr-fr',
+            },
+            1,
+        );
+
+        assert.equal(
+            crawler.__getRandomSearchEngineUrl(),
+            'https://duckduckgo.com/lite?q=R%26D%20c%23%2B&s=0&dc=0&kl=fr-fr',
+        );
+    });
+});
+
+describe('Crawler.__tryToGetNewPage', () => {
+    it('should fail after maxErrorGetNewLink attempts', async (t) => {
+        const crawler = new Crawler({ maxErrorGetNewLink: 3 }, 1);
+        crawler.logError = t.mock.fn();
+        crawler.__getNewPage = t.mock.fn(() =>
+            Promise.reject(new Error('connection lost')),
+        );
+
+        await assert.rejects(crawler.__tryToGetNewPage([]), {
+            message: 'Crawler 1: error on get next link - connection lost',
+        });
+
+        assert.equal(crawler.__getNewPage.mock.callCount(), 3);
+    });
+});
+
 describe('Crawler.__getStartPage', () => {
     it('should take the start page when it is available', async (t) => {
         const crawler = new Crawler({ start: 'https://a.com/' }, 1);
