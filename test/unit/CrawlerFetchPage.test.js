@@ -224,13 +224,42 @@ describe('getRefusedPrivateHosts', () => {
                 { href: 'http://mongo:27017/' },
                 { href: 'http://mongo/' },
                 { href: 'https://b.com/' },
-                { href: 'mailto:me@b.com' },
                 { href: {} },
             ],
-            { crawlPrivateHosts: false, start: 'https://a.com/' },
+            {
+                crawlPrivateHosts: false,
+                start: 'https://a.com/',
+                authorizedURIScheme: ['http', 'https'],
+                maxUrlLength: 800,
+            },
         );
 
         assert.deepEqual(hosts, ['mongo']);
+    });
+
+    it('should not take a link to an application for a private host', () => {
+        const hosts = getRefusedPrivateHosts(
+            [{ href: 'whatsapp://send?text=hello' }],
+            {
+                crawlPrivateHosts: false,
+                start: 'https://a.com/',
+                authorizedURIScheme: ['http', 'https'],
+                maxUrlLength: 800,
+            },
+        );
+
+        assert.deepEqual(hosts, []);
+    });
+
+    it('should ignore a link that is too long to be followed', () => {
+        const hosts = getRefusedPrivateHosts([{ href: 'http://mongo/12345' }], {
+            crawlPrivateHosts: false,
+            start: 'https://a.com/',
+            authorizedURIScheme: ['http', 'https'],
+            maxUrlLength: 17,
+        });
+
+        assert.deepEqual(hosts, []);
     });
 });
 
@@ -245,6 +274,25 @@ describe('checkSelectorSyntax', () => {
                 message:
                     'The option "searchSelectors" holds an invalid CSS selector: "div["',
             },
+        );
+    });
+
+    it('should find in the browser the selector that it refuses', async (t) => {
+        t.after(() => {
+            delete globalThis.document;
+        });
+        globalThis.document = {
+            querySelector: () => {
+                throw new Error('not a valid selector');
+            },
+        };
+
+        await assert.rejects(
+            checkSelectorSyntax(
+                { evaluate: async (script, param) => script(param) },
+                { searchSelectors: [{ tag: 'root', selector: 'div[' }] },
+            ),
+            /holds an invalid CSS selector: "div\["/,
         );
     });
 
@@ -297,6 +345,21 @@ describe('isSearchWithoutResult', () => {
 
     it('should refuse any other page without links', () => {
         assert.equal(isSearchWithoutResult('https://a.com/', []), false);
+    });
+});
+
+describe('Crawler._fetchPageData', () => {
+    it('should warn when a search has no result', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.logError = t.mock.fn();
+        // no link, and no matched selector
+        crawler.page = { evaluate: async () => [] };
+
+        await crawler._fetchPageData('https://duckduckgo.com/lite?q=foo');
+
+        assert.deepEqual(crawler.logError.mock.calls[0].arguments, [
+            'no result in the search page: the search engine probably asks for a CAPTCHA - https://duckduckgo.com/lite?q=foo',
+        ]);
     });
 });
 

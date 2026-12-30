@@ -85,7 +85,8 @@ function selectLinks(links, config) {
 
 /**
  * A page accepted by the options can redirect to a host that they refuse.
- * A url of start or of a plugin is not filtered: its own host stays accepted.
+ * A url of start or of a plugin is not filtered: when its own host is refused, it can lead anywhere.
+ * The private host of a start url is accepted, so its redirections are checked.
  * @return {string|null} the refused host
  */
 function getRefusedRedirection(requestedUrl, finalUrl, config) {
@@ -98,15 +99,22 @@ function getRefusedRedirection(requestedUrl, finalUrl, config) {
 /**
  * Private hosts linked by a page, for the logs: the option that refuses them is not obvious to the user
  */
-function getRefusedPrivateHosts(links, { crawlPrivateHosts, start }) {
+function getRefusedPrivateHosts(
+    links,
+    { crawlPrivateHosts, start, authorizedURIScheme, maxUrlLength },
+) {
     const isHostAccepted = getHostFilter({
         domainWhitelist: [],
         crawlPrivateHosts,
         start,
     });
-    return uniq(compact(links.map(({ href }) => getDomain(href)))).filter(
-        (host) => !isHostAccepted(host),
-    );
+    const hosts = links
+        // refused for another reason: whatsapp://send has no host
+        .filter(({ href }) => href.length <= maxUrlLength)
+        .map(({ href }) => getUrlParts(href))
+        .filter((parts) => authorizedURIScheme.includes(parts?.uriScheme))
+        .map(({ hostname }) => hostname);
+    return uniq(compact(hosts)).filter((host) => !isHostAccepted(host));
 }
 
 /**
