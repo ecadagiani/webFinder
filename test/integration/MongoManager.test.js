@@ -745,6 +745,30 @@ describe('MongoManager', () => {
             assert.equal(page.nbTries, 2);
         });
 
+        it('should forget the date of the next try during a try', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { error: true, nbTries: 1, retryDate: ago(MINUTE) } },
+            );
+
+            await manager.insertAndClaimPage(url);
+
+            assert.equal((await manager.getPage(url)).retryDate, null);
+        });
+
+        it('should give up any page of the search engine that is not a search', async () => {
+            const helpUrl = 'https://duckduckgo.com/about';
+            await manager.insertPage({ url: helpUrl });
+
+            const retryDate = await manager.saveFailedPage(
+                { url: helpUrl, nbTries: 5 },
+                'refused',
+            );
+
+            assert.equal(retryDate, null);
+        });
+
         it('should give no next try to a page that fails at its last one', async () => {
             await manager.insertPage({ url });
             await pages.updateOne({ url }, { $set: { nbTries: 4 } });
@@ -849,6 +873,20 @@ describe('MongoManager', () => {
             await manager.saveFailedPage(page, 'refused');
 
             assert.equal(await manager.claimSearchPage(url), null);
+        });
+
+        it('should keep a next try for a search that stops its crawler after several failures', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { nbTries: 7, retryDate: ago(MINUTE) } },
+            );
+
+            await manager.claimSearchPage(url);
+
+            const { retryDate } = await manager.getPage(url);
+            assert.ok(retryDate > later(59 * MINUTE));
+            assert.ok(retryDate <= later(60 * MINUTE));
         });
 
         it('should claim a failed search again, even after 5 tries', async () => {

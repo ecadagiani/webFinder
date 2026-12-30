@@ -16,6 +16,13 @@ const searchEngineDomain = 'duckduckgo.com';
 const searchEngineUrl =
     'https://duckduckgo.com/lite?q=${query}&s=${offset}&dc=${offset}&kl=${language}';
 
+/**
+ * Tells a search from the other pages of the search engine
+ */
+function isSearchUrl(url) {
+    return url.startsWith(searchEngineUrl.split('${')[0]);
+}
+
 const crawlerPluginsFolderPath = path.join(__dirname, '..', 'plugins');
 const managerPluginsFolderPath = path.join(__dirname, '..', 'managerPlugins');
 
@@ -23,6 +30,7 @@ module.exports = {
     maxTries,
     searchEngineDomain,
     searchEngineUrl,
+    isSearchUrl,
     crawlerStatusType,
     crawlerPluginsFolderPath,
     managerPluginsFolderPath,

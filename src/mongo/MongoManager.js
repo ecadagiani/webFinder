@@ -4,10 +4,7 @@ const PageSchema = require('./PageSchema');
 const DomainSchema = require('./DomainSchema');
 const { getMongoUri } = require('./getMongoUri');
 const { getClaimDuration } = require('./getClaimDuration');
-const {
-    maxTries,
-    searchEngineDomain,
-} = require('../constants/crawlerconstants');
+const { maxTries, isSearchUrl } = require('../constants/crawlerconstants');
 const { getHostsPattern } = require('../lib/hosts');
 const { wait, getDomain, normalizeUrl } = require('../lib/tools');
 
@@ -293,9 +290,7 @@ class MongoManager {
      * @return {Promise<Date|null>} date of the next try
      */
     async saveFailedPage(page, errorMessage) {
-        const domain = getDomain(page.url);
-        const isGivenUp =
-            page.nbTries >= maxTries && domain !== searchEngineDomain;
+        const isGivenUp = page.nbTries >= maxTries && !isSearchUrl(page.url);
         const retryDate = isGivenUp ? null : new Date(Date.now() + RETRY_DELAY);
         await this.__saveOutcome(page, {
             fetched: false,
@@ -306,7 +301,9 @@ class MongoManager {
         });
         // Lowers the score of a dead domain, whose pages would otherwise be tried one by one.
         // The next crawled page forgets these failures: an outage does not harm the domains for good.
-        await this.__updateDomain(domain, { $inc: { nbError: 1 } });
+        await this.__updateDomain(getDomain(page.url), {
+            $inc: { nbError: 1 },
+        });
         return retryDate;
     }
 
@@ -351,7 +348,19 @@ class MongoManager {
                         $set: {
                             claimedAt,
                             nbTries,
-                            retryDate: null,
+                            // a search has more tries: it must come back even if this one stops the crawler
+                            retryDate: {
+                                $cond: [
+                                    {
+                                        $and: [
+                                            isLastTry,
+                                            { $gt: ['$retryDate', null] },
+                                        ],
+                                    },
+                                    new Date(claimedAt.getTime() + RETRY_DELAY),
+                                    null,
+                                ],
+                            },
                             // stays if the crawler does not survive the last try
                             error: { $or: ['$error', isLastTry] },
                             errorMessage: {

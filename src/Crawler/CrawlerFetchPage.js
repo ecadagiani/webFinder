@@ -3,7 +3,7 @@ const { chain, compact, get, uniq, head } = require('lodash');
 const {
     maxTries,
     searchEngineDomain,
-    searchEngineUrl,
+    isSearchUrl,
 } = require('../constants/crawlerconstants');
 const { calculInterestScore } = require('./calculInterest');
 const { getFailureOutcome, isTemporaryStatus } = require('./getFailureOutcome');
@@ -171,7 +171,7 @@ function mergeMatches(selectorsMatch, pluginMatchs) {
  * @param {Array<{href: string, domain: string}>} links - its selected links
  */
 function isSearchWithoutResult(url, links) {
-    if (!url.startsWith(searchEngineUrl.split('?')[0])) return false;
+    if (!isSearchUrl(url)) return false;
     const searchEngineHosts = getHostsPattern([searchEngineDomain]);
     return !links.some(
         ({ href, domain }) =>
