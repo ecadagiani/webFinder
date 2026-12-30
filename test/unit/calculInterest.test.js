@@ -103,4 +103,58 @@ describe('calculInterestScore', () => {
 
         assert.equal(score, 10);
     });
+
+    it('should compare languages without case', () => {
+        const config = buildConfig({
+            interestLanguage: ['en-us'],
+            interestLanguageImpact: 20,
+            uninterestLanguageImpact: -10,
+        });
+
+        const score = calculInterestScore(
+            'https://example.com/',
+            'example.com',
+            [],
+            'en-US',
+            config,
+        );
+
+        assert.equal(score, 20);
+    });
+
+    it('should give the uninteresting impact to a page without language', () => {
+        const config = buildConfig({
+            interestLanguage: ['en'],
+            interestLanguageImpact: 20,
+            uninterestLanguageImpact: -10,
+        });
+
+        const score = calculInterestScore(
+            'https://example.com/',
+            'example.com',
+            [],
+            undefined,
+            config,
+        );
+
+        assert.equal(score, -10);
+    });
+
+    it('should ignore the language when no language is interesting', () => {
+        const config = buildConfig({
+            interestLanguage: [],
+            interestLanguageImpact: 20,
+            uninterestLanguageImpact: -10,
+        });
+
+        const score = calculInterestScore(
+            'https://example.com/',
+            'example.com',
+            [],
+            'en',
+            config,
+        );
+
+        assert.equal(score, 0);
+    });
 });

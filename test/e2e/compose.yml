@@ -1,0 +1,79 @@
+# One webFinder, its MongoDB and the site it crawls. stack.js starts it once per scenario, with:
+# - E2E_IMAGE: the image of webFinder, built by run.js
+# - E2E_CONFIG: the content of config.json for the scenario
+name: webfinder-e2e
+
+services:
+    mongo:
+        image: mongo:8
+        volumes:
+            - ../../example/mongo:/docker-entrypoint-initdb.d:ro
+        environment:
+            MONGO_INITDB_ROOT_USERNAME: root
+            MONGO_INITDB_ROOT_PASSWORD: password
+            MONGO_INITDB_DATABASE: webfinder
+        healthcheck:
+            # By host name: while the init script creates the user, MongoDB only listens on localhost
+            test:
+                - CMD-SHELL
+                - mongosh --quiet "mongodb://$$HOSTNAME" --eval 'db.runCommand({ping:1})'
+            interval: 10s
+            timeout: 10s
+            start_period: 60s
+            start_interval: 1s
+
+    site:
+        image: node:26-trixie-slim
+        command: ['node', '/site/server.js']
+        volumes:
+            - ./site:/site:ro
+        networks:
+            default:
+                aliases:
+                    - alpha.test
+                    - beta.test
+                    - excluded.test
+                    - hang.test
+                    - many.test
+                    - plugin.test
+        healthcheck:
+            test:
+                - CMD
+                - node
+                - -e
+                - fetch('http://localhost/health').catch(() => process.exit(1))
+            interval: 10s
+            timeout: 10s
+            start_period: 60s
+            start_interval: 1s
+
+    web_finder:
+        image: ${E2E_IMAGE}
+        build:
+            context: ../..
+            target: headless
+        init: true
+        # No restart policy: a manager that fails must fail the scenario
+        depends_on:
+            mongo:
+                condition: service_healthy
+            site:
+                condition: service_healthy
+        # Same as example/compose.yml: the crawl also proves that this is enough for Chromium
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+            - seccomp=../../docker/chromium-seccomp.json
+        configs:
+            - source: web_finder
+              target: /app/config.json
+
+configs:
+    web_finder:
+        environment: E2E_CONFIG
+
+networks:
+    default:
+        # Nothing leaves the stack
+        internal: true

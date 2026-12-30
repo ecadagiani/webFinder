@@ -1,0 +1,77 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const { getLaunchOptions } = require('../../src/lib/getLaunchOptions');
+
+describe('getLaunchOptions', () => {
+    it('should keep the browser language when the user gives args', () => {
+        const { args } = getLaunchOptions(
+            {
+                browserLanguage: 'fr-FR',
+                browserOptions: { args: ['--no-sandbox'] },
+            },
+            {},
+        );
+
+        assert.deepEqual(args, ['--lang=fr-FR', '--no-sandbox']);
+    });
+
+    it('should use a pipe', () => {
+        const { pipe } = getLaunchOptions(
+            { browserLanguage: 'en-US', browserOptions: {} },
+            {},
+        );
+
+        assert.equal(pipe, true);
+    });
+
+    it('should leave the signals to the crawler', () => {
+        const options = getLaunchOptions(
+            { browserLanguage: 'en-US', browserOptions: {} },
+            {},
+        );
+
+        assert.equal(options.handleSIGINT, false);
+        assert.equal(options.handleSIGTERM, false);
+        assert.equal(options.handleSIGHUP, false);
+    });
+
+    it('should refuse the downloads', () => {
+        const { downloadBehavior } = getLaunchOptions(
+            { browserLanguage: 'en-US', browserOptions: {} },
+            {},
+        );
+
+        assert.deepEqual(downloadBehavior, { policy: 'deny' });
+    });
+
+    it('should pass the browserOptions of the user', () => {
+        const { headless } = getLaunchOptions(
+            { browserLanguage: 'en-US', browserOptions: { headless: false } },
+            {},
+        );
+
+        assert.equal(headless, false);
+    });
+
+    it('should use the browser of the environment', () => {
+        const { executablePath } = getLaunchOptions(
+            { browserLanguage: 'en-US', browserOptions: {} },
+            { PUPPETEER_EXECUTABLE_PATH: '/env/chrome' },
+        );
+
+        assert.equal(executablePath, '/env/chrome');
+    });
+
+    it('should use no pipe when the user sets a debugging port', () => {
+        const { pipe } = getLaunchOptions(
+            {
+                browserLanguage: 'en-US',
+                browserOptions: { debuggingPort: 9222 },
+            },
+            {},
+        );
+
+        assert.equal(pipe, false);
+    });
+});

@@ -1,23 +1,15 @@
-const { get, template, find, sampleSize } = require('lodash');
-const { getRndInteger } = require('../lib/tools');
-const {
-    searchEngineUrl,
-    crawlerStatusType,
-} = require('../constants/crawlerconstants');
+const { template, find, sampleSize } = require('lodash');
+const { getRndInteger, getDomain } = require('../lib/tools');
+const { searchEngineUrl } = require('../constants/crawlerconstants');
 
 async function __tryToGetNewPage(previousDiscoveredPages = [], errorCount = 0) {
-    if (this.status === crawlerStatusType.stopping) {
-        await this.__stopNext();
-        return;
-    }
-    if (this.status === crawlerStatusType.stopped) {
-        return;
-    }
+    if (this.isStopping) return null;
 
     let page = null;
     try {
         page = await this.__getNewPage(previousDiscoveredPages);
     } catch (err) {
+        if (this.isStopping) return null;
         if (this.config.throwError) throw err;
 
         if (errorCount < this.config.maxErrorGetNewLink - 1) {
@@ -30,12 +22,15 @@ async function __tryToGetNewPage(previousDiscoveredPages = [], errorCount = 0) {
             );
         }
 
-        throw this.error('error on get next link - ', err.message);
+        this.error(`error on get next link - ${err.message}`);
     }
 
     return page;
 }
 
+/**
+ * Choose the next page to crawl, and claim it so that no other crawler takes it
+ */
 async function __getNewPage(previousDiscoveredPages = []) {
     /* process by PLUGIN -------------------- */
     const pluginsNewLink = await this.__runPlugins(
@@ -46,58 +41,56 @@ async function __getNewPage(previousDiscoveredPages = []) {
         pluginsNewLink || [],
         (url) => typeof url === 'string',
     );
-    if (pluginNewUrl) {
-        this.logDebug('new link resolved by plugin: ', pluginNewUrl);
-        return { url: pluginNewUrl };
+    if (pluginNewUrl && !getDomain(pluginNewUrl)) {
+        this.logError('A plugin gave an invalid url: ', pluginNewUrl);
+    } else if (pluginNewUrl) {
+        // a plugin can ask for a page that is already fetched
+        const pluginPage = await this.mongoManager.insertAndClaimPage(
+            pluginNewUrl,
+            {},
+        );
+        if (pluginPage) {
+            this.logDebug('new link resolved by plugin: ', pluginPage);
+            return pluginPage;
+        }
     }
 
-    let futurPage = null;
     /* process by PREVIOUS PAGE -------------------- */
-    futurPage = await this.mongoManager.getNewLinkFromPreviousPage(
+    // if we have fetched a link with a correct score (interestMinimumScoreToContinue), we return this
+    const previousPage = await this.mongoManager.claimPreviousPage(
         previousDiscoveredPages,
         this.config.interestMinimumScoreToContinue,
     );
-    // if we have fetched a link with a correct score (interestMinimumScoreToContinue), we return this
-    if (get(futurPage, 'url')) {
-        this.logDebug('New link resolved by previous links: ', futurPage);
-        return futurPage;
+    if (previousPage) {
+        this.logDebug('New link resolved by previous links: ', previousPage);
+        return previousPage;
     }
 
     /* process by BEST PAGE FROM MONGO -------------------- */
     // if we have zero valid links, we get new link from mongo, but with a decent score (interestMinimumScoreToFetchDb)
-    futurPage = await this.mongoManager.getNewLinkFromMongoPage(
+    const bestPage = await this.mongoManager.claimBestPage(
         this.config.interestMinimumScoreToFetchDb,
     );
-    if (get(futurPage, 'url')) {
-        this.logDebug('New link resolved by best page from mongo: ', futurPage);
-        return futurPage;
+    if (bestPage) {
+        this.logDebug('New link resolved by best page from mongo: ', bestPage);
+        return bestPage;
     }
 
     /* process by SEARCH ENGINE -------------------- */
-    const searchEngineUrl = this.__getRandomSearchEngineUrl();
-    const searchEnginePage = await this.mongoManager.getPage(searchEngineUrl);
-    // if duckduckgo links is not present in mongo or if it was fetched more than 15 days ago
-    if (!searchEnginePage) {
-        this.logDebug('New link resolved by search link: ', searchEngineUrl);
-        return { url: searchEngineUrl };
-    } else if (
-        Date.now() -
-            (get(searchEnginePage, 'fetchDate') || new Date()).getTime() >
-        15 * 24 * 60 * 60 * 1000
-    ) {
+    // null if this search was fetched or has failed recently, or if another crawler holds it
+    const searchEnginePage = await this.mongoManager.claimSearchPage(
+        this.__getRandomSearchEngineUrl(),
+    );
+    if (searchEnginePage) {
         this.logDebug('New link resolved by search link: ', searchEnginePage);
         return searchEnginePage;
     }
 
     /* process by PAGE FROM MONGO -------------------- */
-    // if searchEngine link have already been fetch, we get link from mongo without decent score
-    futurPage = await this.mongoManager.getNewLinkFromMongoPage();
-    if (get(futurPage, 'url')) {
-        this.logDebug('New link resolved by page from mongo: ', futurPage);
-        return futurPage;
-    }
-
-    return null;
+    // the search is refused (fetched or failed recently, or held by another crawler): we get link from mongo without decent score
+    const anyPage = await this.mongoManager.claimBestPage();
+    this.logDebug('New link resolved by page from mongo: ', anyPage);
+    return anyPage;
 }
 
 function __getRandomSearchEngineUrl() {
