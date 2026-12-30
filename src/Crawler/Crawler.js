@@ -179,7 +179,6 @@ class Crawler {
     }
 
     async __crawlPage(page) {
-        // eslint-disable-next-line no-async-promise-executor
         if (!page) {
             this.logError('The crawler failed to find a valid url');
             throw this.error('The crawler failed to find a valid url');

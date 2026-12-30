@@ -227,7 +227,7 @@ async function fetchPage(page) {
 
     // fetch DOM data
     this.logTime('time to fetch page data');
-    let pageData = await this._fetchPageData(page.url);
+    const pageData = await this._fetchPageData(page.url);
     this.logTimeEnd('time to fetch page data');
 
     // calculate links score

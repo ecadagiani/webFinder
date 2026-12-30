@@ -42,17 +42,15 @@ class Manager {
 
     async start() {
         this.__interval = setInterval(() => {
-            this.crawlerProcess.forEach(
-                ({ process, id, lastUpdate, status }) => {
-                    if (
-                        Date.now() - lastUpdate > this.config.loopMaxTimeout &&
-                        status !== crawlerStatusType.stopped &&
-                        this.config.loop
-                    ) {
-                        this.__stopCrawler(id);
-                    }
-                },
-            );
+            this.crawlerProcess.forEach(({ id, lastUpdate, status }) => {
+                if (
+                    Date.now() - lastUpdate > this.config.loopMaxTimeout &&
+                    status !== crawlerStatusType.stopped &&
+                    this.config.loop
+                ) {
+                    this.__stopCrawler(id);
+                }
+            });
         }, 1000);
         await this.__runPlugins('onStart');
     }
@@ -68,7 +66,7 @@ class Manager {
             await wait(this.config.crawlerProcessExitWait);
             this.__startCrawler(id);
         });
-        process.on('exit', async (code) => {
+        process.on('exit', async () => {
             this.log(`crawler ${id} exit`);
             await wait(this.config.crawlerProcessExitWait);
             if (this.config.loop) this.__startCrawler(id);

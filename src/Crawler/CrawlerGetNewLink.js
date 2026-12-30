@@ -1,4 +1,4 @@
-const { get, chain, template, uniq, find } = require('lodash');
+const { get, template, find } = require('lodash');
 const { getRndInteger, drawWithoutDuplicate } = require('../lib/tools');
 const {
     searchEngineUrl,

@@ -10,11 +10,15 @@
   },
   "main": "src/app.js",
   "engines": {
-    "node": ">10.0.0"
+    "node": ">=24"
   },
   "scripts": {
     "start": "node src/app.js",
-    "startdev": "nodemon src/app.js",
+    "start:dev": "node --watch-path=./src src/app.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test \"test/unit/**/*.test.js\"",
     "start-docker-dev": "docker-compose -f dev.docker-compose.yml down && docker-compose -f dev.docker-compose.yml up",
     "down-docker-dev": "docker-compose -f dev.docker-compose.yml down -v",
     "build-docker-dev": "docker-compose -f dev.docker-compose.yml build"
@@ -25,9 +29,9 @@
     "puppeteer-core": "^26.3.0"
   },
   "devDependencies": {
-    "eslint": "^6.6.0",
-    "eslint-plugin-import": "^2.17.2",
-    "eslint-plugin-node": "^10.0.0",
-    "nodemon": "^1.19.4"
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
   }
 }
