@@ -1,5 +1,3 @@
-global.Promise = require('bluebird');
-
 const Crawler = require('./Crawler/Crawler');
 const config = require('../config.json');
 

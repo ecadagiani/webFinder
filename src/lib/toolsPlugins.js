@@ -1,5 +1,4 @@
 const { readdirSync } = require('fs');
-const { promiseFunction } = require('../lib/tools');
 
 function loadPlugins(pluginsFolderPath, constructorParams, logDebug) {
     const plugins = [];
@@ -21,6 +20,21 @@ function loadPlugins(pluginsFolderPath, constructorParams, logDebug) {
     return plugins;
 }
 
+async function callWithTimeout(func, params, timeout) {
+    let timer;
+    const timeoutPromise = new Promise((resolve, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`operation timed out after ${timeout} ms`)),
+            timeout,
+        );
+    });
+    try {
+        return await Promise.race([func(...params), timeoutPromise]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function runPlugin({
     plugins,
     pluginMethod,
@@ -28,20 +42,18 @@ async function runPlugin({
     timeout,
     handleError,
 }) {
-    return Promise.map(plugins, async (plugin) => {
-        if (typeof plugin[pluginMethod] === 'function') {
-            let res = undefined;
+    return Promise.all(
+        plugins.map(async (plugin) => {
+            const method = plugin[pluginMethod];
+            if (typeof method !== 'function') return undefined;
             try {
-                res = await promiseFunction(plugin[pluginMethod])(
-                    ...params,
-                ).timeout(timeout);
+                return await callWithTimeout(method, params, timeout);
             } catch (e) {
                 handleError(e);
+                return undefined;
             }
-            return res;
-        }
-        return undefined;
-    });
+        }),
+    );
 }
 
 module.exports = {

@@ -59,20 +59,10 @@ function getDomain(url) {
     // return urlParts.domain;
 }
 
-function promiseFunction(func) {
-    return (...args) => {
-        return new Promise(async (resolve) => {
-            const res = await func(...args);
-            resolve(res);
-        });
-    };
-}
-
 module.exports = {
     wait,
     getRndInteger,
     drawWithoutDuplicate,
     getUrlParts,
     getDomain,
-    promiseFunction,
 };

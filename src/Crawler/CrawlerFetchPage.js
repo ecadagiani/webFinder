@@ -122,13 +122,13 @@ async function _fetchPageData(url) {
         };
     };
 
-    return Promise.props({
+    return {
         // match,
         // matchTags,
         ...(await getMatch()),
         language: await getPageLanguage(this.page, url, this.config),
         links: await fetchLinks(this.page, this.config),
-    });
+    };
 }
 
 async function __tryToFetchPage(page, errorCount = 0) {
@@ -235,9 +235,9 @@ async function fetchPage(page) {
 
     // calculate links score
     this.logTime('time to calculate links score');
-    const links = await Promise.map(pageData.links || [], async (link) => ({
+    const links = (pageData.links || []).map((link) => ({
         ...link,
-        interestScore: await calculInterestScore(
+        interestScore: calculInterestScore(
             link.href,
             link.domain,
             link.texts,
@@ -263,16 +263,18 @@ async function fetchPage(page) {
         },
     );
 
-    const discoveredPages = await Promise.map(links, (link) =>
-        this.mongoManager.insertPage(
-            {
-                url: link.href,
-                domain: link.domain,
-                fetchInterest: link.interestScore,
-            },
-            {
-                saveDomain: true,
-            },
+    const discoveredPages = await Promise.all(
+        links.map((link) =>
+            this.mongoManager.insertPage(
+                {
+                    url: link.href,
+                    domain: link.domain,
+                    fetchInterest: link.interestScore,
+                },
+                {
+                    saveDomain: true,
+                },
+            ),
         ),
     );
 
