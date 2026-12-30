@@ -797,18 +797,18 @@ describe('MongoManager', () => {
             assert.deepEqual({ nbFetch, score }, { nbFetch: 10, score: -50 });
         });
 
-        it('should lower the score of a domain at each failure', async () => {
+        it('should lower the error score of a domain at each failure, and keep its score', async () => {
             const page = await manager.insertAndClaimPage('http://a.test/');
             await manager.saveCrawledPage(page, {});
 
             await manager.saveFailedPage(page, 'refused');
             await manager.saveFailedPage(page, 'refused');
 
-            const { nbFetch, nbError, score } =
+            const { nbFetch, nbError, score, errorScore } =
                 await manager.getDomain('a.test');
             assert.deepEqual(
-                { nbFetch, nbError, score },
-                { nbFetch: 1, nbError: 2, score: -15 },
+                { nbFetch, nbError, score, errorScore },
+                { nbFetch: 1, nbError: 2, score: -5, errorScore: -15 },
             );
         });
 
@@ -818,12 +818,83 @@ describe('MongoManager', () => {
 
             await manager.saveCrawledPage(page, {});
 
-            const { nbFetch, nbError, score } =
+            const { nbFetch, nbError, errorScore } =
                 await manager.getDomain('a.test');
             assert.deepEqual(
-                { nbFetch, nbError, score },
-                { nbFetch: 1, nbError: 0, score: -5 },
+                { nbFetch, nbError, errorScore },
+                { nbFetch: 1, nbError: 0, errorScore: -5 },
             );
+        });
+
+        it('should rank a domain that has just failed after the others', async () => {
+            await manager.insertPage({
+                url: 'http://a.test/2',
+                fetchInterest: 9,
+            });
+            await manager.insertPage({
+                url: 'http://b.test/',
+                fetchInterest: 5,
+            });
+            const page = await manager.insertAndClaimPage('http://a.test/1');
+            await manager.saveFailedPage(page, 'refused');
+
+            const next = await manager.claimBestPage();
+
+            assert.equal(next.url, 'http://b.test/');
+        });
+
+        it('should rank the links to a domain that has just failed after the others', async () => {
+            const failing = await manager.insertPage({
+                url: 'http://a.test/2',
+                fetchInterest: 9,
+            });
+            const other = await manager.insertPage({
+                url: 'http://b.test/',
+                fetchInterest: 5,
+            });
+            const page = await manager.insertAndClaimPage('http://a.test/1');
+            await manager.saveFailedPage(page, 'refused');
+
+            const next = await manager.claimPreviousPage([failing, other]);
+
+            assert.equal(next.url, 'http://b.test/');
+        });
+
+        it('should rank a domain as before one hour after its last failure', async () => {
+            await manager.insertPage({
+                url: 'http://a.test/',
+                fetchInterest: 9,
+            });
+            await manager.insertPage({
+                url: 'http://b.test/',
+                fetchInterest: 5,
+            });
+            await domains.updateOne(
+                { domain: 'a.test' },
+                { $set: { errorScore: -100, errorDate: ago(61 * MINUTE) } },
+            );
+
+            const page = await manager.claimBestPage();
+
+            assert.equal(page.url, 'http://a.test/');
+            assert.equal(page.score, 9);
+        });
+
+        it('should apply the whole penalty again when a dead domain fails once more', async () => {
+            await manager.insertPage({ url: 'http://a.test/' });
+            await domains.updateOne(
+                { domain: 'a.test' },
+                { $set: { nbError: 20, errorDate: ago(61 * MINUTE) } },
+            );
+
+            await manager.saveFailedPage(
+                { url: 'http://a.test/', nbTries: 1 },
+                'refused',
+            );
+
+            const { errorScore, errorDate } = await manager.getDomain('a.test');
+            assert.equal(errorScore, -105);
+            assert.ok(errorDate > ago(MINUTE));
         });
 
         it('should create the domain when it does not exist', async () => {

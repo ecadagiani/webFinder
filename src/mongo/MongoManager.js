@@ -12,6 +12,7 @@ const DUPLICATE_KEY = 11000;
 
 const HOUR = 60 * 60 * 1000;
 const RETRY_DELAY = HOUR;
+const DOMAIN_PENALTY_DURATION = HOUR;
 const SEARCH_LIFETIME = 15 * 24 * HOUR;
 
 const LAST_TRY_MESSAGE = `The crawler stopped during the last try (${maxTries}) of this page`;
@@ -45,11 +46,21 @@ function getSearchPageCondition() {
 }
 
 /**
- * Last stages of a selection: the best page, by the interest of the page plus the score of its domain
- * @param {Object} fields - path of each field in the documents of the previous stage
+ * Last stages of a selection: the best page, by the interest of the page plus the score of its domain.
+ * The failures of a domain only count for a while: its lowered score prevents the crawl that would
+ * reset them, so an outage would push it away for good.
+ * @param {Object} fields - path of each field, and of the domain, in the documents of the previous stage
  * @param {number|null} minScore - null for no minimum
  */
-function getRankingStages({ _id, fetchInterest, domainScore }, minScore) {
+function getRankingStages({ _id, fetchInterest, domain }, minScore) {
+    const penaltyStart = new Date(Date.now() - DOMAIN_PENALTY_DURATION);
+    const domainScore = {
+        $cond: [
+            { $gt: [`${domain}.errorDate`, penaltyStart] },
+            `${domain}.errorScore`,
+            `${domain}.score`,
+        ],
+    };
     return [
         {
             $project: {
@@ -185,7 +196,7 @@ class MongoManager {
     }
 
     /**
-     * Change the counters of a domain, then its score
+     * Change the counters of a domain, then its scores
      */
     async __updateDomain(domain, update) {
         const { _id, nbFetch, nbError } = await retryOnDuplicateKey(() =>
@@ -201,7 +212,8 @@ class MongoManager {
             // when another crawler has changed them since, its score is the right one
             { _id, nbFetch, nbError },
             {
-                score: this.config.domainScoreFunction(
+                score: this.config.domainScoreFunction(domain, nbFetch),
+                errorScore: this.config.domainScoreFunction(
                     domain,
                     nbFetch + nbError,
                 ),
@@ -299,10 +311,10 @@ class MongoManager {
             errorMessage,
             retryDate,
         });
-        // Lowers the score of a dead domain, whose pages would otherwise be tried one by one.
-        // The next crawled page forgets these failures: an outage does not harm the domains for good.
+        // the pages of a dead domain would otherwise be tried one by one
         await this.__updateDomain(getDomain(page.url), {
             $inc: { nbError: 1 },
+            errorDate: new Date(),
         });
         return retryDate;
     }
@@ -472,7 +484,7 @@ class MongoManager {
                 {
                     _id: '$_id',
                     fetchInterest: '$fetchInterest',
-                    domainScore: '$domainObject.score',
+                    domain: '$domainObject',
                 },
                 minScore,
             ),
@@ -511,7 +523,7 @@ class MongoManager {
                 {
                     _id: '$page._id',
                     fetchInterest: '$page.fetchInterest',
-                    domainScore: '$score',
+                    domain: '$$ROOT',
                 },
                 minScore,
             ),
