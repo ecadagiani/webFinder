@@ -77,7 +77,7 @@ async function __getNewPage(previousDiscoveredPages = []) {
     }
 
     /* process by SEARCH ENGINE -------------------- */
-    // null if this search was crawled recently
+    // null if this search was fetched or has failed recently, or if another crawler holds it
     const searchEnginePage = await this.mongoManager.claimSearchPage(
         this.__getRandomSearchEngineUrl(),
     );
@@ -87,7 +87,7 @@ async function __getNewPage(previousDiscoveredPages = []) {
     }
 
     /* process by PAGE FROM MONGO -------------------- */
-    // if searchEngine link have already been fetch, we get link from mongo without decent score
+    // the search is refused (fetched or failed recently, or held by another crawler): we get link from mongo without decent score
     const anyPage = await this.mongoManager.claimBestPage();
     this.logDebug('New link resolved by page from mongo: ', anyPage);
     return anyPage;

@@ -128,19 +128,15 @@ class MongoManager {
     async createOrUpdateDomain({ domain, score = null, nbFetch = null }) {
         const domainToSave = { domain };
 
-        try {
-            if (score !== null) domainToSave.score = score;
-            if (nbFetch !== null) domainToSave.nbFetch = nbFetch;
+        if (score !== null) domainToSave.score = score;
+        if (nbFetch !== null) domainToSave.nbFetch = nbFetch;
 
-            await retryOnDuplicateKey(() =>
-                this.__DomainModel.updateOne({ domain }, domainToSave, {
-                    setDefaultsOnInsert: true,
-                    upsert: true,
-                }),
-            );
-        } catch (err) {
-            this.log('error on create domain: ', err);
-        }
+        await retryOnDuplicateKey(() =>
+            this.__DomainModel.updateOne({ domain }, domainToSave, {
+                setDefaultsOnInsert: true,
+                upsert: true,
+            }),
+        );
         return domainToSave;
     }
 
@@ -312,7 +308,8 @@ class MongoManager {
     }
 
     /**
-     * Claim the page of a search, unless it was crawled recently
+     * Claim the page of a search
+     * @return {Promise<Object|null>} null if it was fetched or has failed recently, or if another crawler holds it
      */
     async claimSearchPage(url) {
         return this.insertAndClaimPage(url, getSearchPageCondition());
