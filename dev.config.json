@@ -16,7 +16,7 @@
     "interestMinimumScoreToFetchDb": 5,
     "interestRandRange": { "min": 0, "max": 10 },
     "mongo": {
-        "host": "web_finder_mongo",
+        "host": "mongo",
         "port": "27017",
         "database": "webfinder",
         "username": "crawler",
@@ -25,13 +25,7 @@
     "pluginTimeout": 10000,
     "browserOptions": {
         "headless": false,
-        "args": [
-            "--disable-features=site-per-process",
-            "--no-sandbox",
-            "--disable-setuid-sandbox",
-            "--disable-dev-shm-usage"
-        ],
-        "devTools": true
+        "devtools": true
     },
     "interestLanguage": ["en", "en-gb", "en-uk", "en-us", "uk-en"]
 }
