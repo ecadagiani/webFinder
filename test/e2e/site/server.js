@@ -49,6 +49,15 @@ function sendHangTest(url, response) {
     send(response, getPage(url.pathname));
 }
 
+/**
+ * A page that the browser is still waiting for when the previous one tries to navigate
+ */
+function sendSlowPage(response) {
+    const page =
+        '<!doctype html><html lang="en"><body><p id="slow">Slow</p></body></html>';
+    setTimeout(() => send(response, page), 1200);
+}
+
 const generatedSites = {
     'many.test': sendManyTest,
     'hang.test': sendHangTest,
@@ -67,6 +76,17 @@ const generatedPages = {
             status: 302,
             headers: { Location: 'http://excluded.test/' },
         }),
+    'http://odd.test/moved-busy': (response) =>
+        send(response, '', {
+            status: 302,
+            headers: { Location: 'http://excluded.test/busy' },
+        }),
+    'http://excluded.test/busy': (response) =>
+        send(response, '', { status: 503 }),
+    'http://odd.test/no-content': (response) =>
+        send(response, '', { status: 204 }),
+    'http://odd.test/slow-after-refresh': sendSlowPage,
+    'http://odd.test/slow-after-return': sendSlowPage,
     'http://odd.test/busy': (response) =>
         send(response, getPage('Busy'), { status: 503 }),
     'http://odd.test/gone': (response) =>

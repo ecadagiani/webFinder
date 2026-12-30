@@ -82,6 +82,23 @@ describe('Crawler.__setUrl', () => {
     });
 });
 
+describe('Crawler.init', () => {
+    it('should refuse an invalid selector before it uses the database', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
+        crawler.initBrowser = t.mock.fn();
+        crawler.initPage = t.mock.fn();
+        crawler.page = { evaluate: async () => 'div[' };
+
+        await assert.rejects(
+            crawler.init(),
+            /holds an invalid CSS selector: "div\["/,
+        );
+
+        assert.equal(crawler.mongoManager, null);
+    });
+});
+
 describe('Crawler.closeBrowser', () => {
     it('should kill a browser that cannot be closed', async (t) => {
         const kill = t.mock.fn();
@@ -95,6 +112,116 @@ describe('Crawler.closeBrowser', () => {
         await crawler.closeBrowser();
 
         assert.deepEqual(kill.mock.calls[0].arguments, ['SIGKILL']);
+    });
+});
+
+describe('Crawler.__closeOtherTabs', () => {
+    it('should close the windows of the pages, and keep its own tab', async (t) => {
+        const crawler = new Crawler({}, 1);
+        const send = t.mock.fn(async () => ({
+            targetInfo: { targetId: 'own tab' },
+            targetInfos: [
+                { type: 'page', targetId: 'own tab' },
+                { type: 'page', targetId: 'popup' },
+                { type: 'worker', targetId: 'worker' },
+            ],
+        }));
+        crawler.page = {
+            createCDPSession: () => ({ send, detach: t.mock.fn() }),
+        };
+
+        await crawler.__closeOtherTabs();
+
+        assert.deepEqual(
+            send.mock.calls.slice(2).map((call) => call.arguments),
+            [['Target.closeTarget', { targetId: 'popup' }]],
+        );
+    });
+
+    it('should ignore a window that has closed by itself', async (t) => {
+        const crawler = new Crawler({}, 1);
+        const send = t.mock.fn(async () => ({
+            targetInfo: { targetId: 'own tab' },
+            targetInfos: [{ type: 'page', targetId: 'popup' }],
+        }));
+        send.mock.mockImplementationOnce(
+            () => Promise.reject(new Error('No target with given id found')),
+            2,
+        );
+        crawler.page = {
+            createCDPSession: () => ({ send, detach: t.mock.fn() }),
+        };
+
+        await assert.doesNotReject(crawler.__closeOtherTabs());
+    });
+});
+
+describe('Crawler.renewPage', () => {
+    it('should open the new tab, then close the previous one', async () => {
+        const crawler = new Crawler({}, 1);
+        const calls = [];
+        crawler.page = {
+            isClosed: () => false,
+            close: async () => calls.push('close'),
+        };
+        crawler.initPage = async () => calls.push('open');
+        crawler.__closeOtherTabs = async () => calls.push('close others');
+
+        await crawler.renewPage();
+
+        assert.deepEqual(calls, ['open', 'close', 'close others']);
+    });
+
+    it('should accept a tab closed by its page', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.page = { isClosed: () => true };
+        crawler.initPage = t.mock.fn();
+        crawler.__closeOtherTabs = t.mock.fn();
+        crawler.restartBrowser = t.mock.fn();
+
+        await crawler.renewPage();
+
+        assert.equal(crawler.restartBrowser.mock.callCount(), 0);
+    });
+
+    it('should restart a browser that cannot close its tab', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.logError = t.mock.fn();
+        crawler.page = {
+            isClosed: () => false,
+            close: () => Promise.reject(new Error('no answer')),
+        };
+        crawler.initPage = t.mock.fn();
+        crawler.restartBrowser = t.mock.fn();
+
+        await crawler.renewPage();
+
+        assert.equal(crawler.restartBrowser.mock.callCount(), 1);
+    });
+
+    it('should not restart the browser closed by a stop', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.__stopPromise = Promise.resolve();
+        crawler.initPage = () => Promise.reject(new Error('Target closed'));
+        crawler.restartBrowser = t.mock.fn();
+
+        await assert.rejects(crawler.renewPage(), { message: 'Target closed' });
+
+        assert.equal(crawler.restartBrowser.mock.callCount(), 0);
+    });
+});
+
+describe('Crawler.restartBrowser', () => {
+    it('should close the browser, then open another one with a tab', async () => {
+        const crawler = new Crawler({}, 1);
+        const calls = [];
+        crawler.closeBrowser = async () => calls.push('close');
+        crawler.initBrowser = async () => calls.push('launch');
+        crawler.initPage = async () => calls.push('open');
+
+        await crawler.restartBrowser();
+
+        assert.deepEqual(calls, ['close', 'launch', 'open']);
     });
 });
 

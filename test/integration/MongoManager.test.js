@@ -324,6 +324,31 @@ describe('MongoManager', () => {
             assert.equal(next, null);
         });
 
+        it('should accept a long list of excluded domains', async () => {
+            const excludingManager = new MongoManager(
+                {
+                    ...config,
+                    domainWhitelist: Array.from(
+                        { length: 5000 },
+                        (_, i) => `excluded-domain-${i}.test`,
+                    ),
+                },
+                'Test long exclusion',
+            );
+            await excludingManager.init();
+            await manager.insertPage({
+                url: 'http://excluded-domain-4999.test/',
+                fetchInterest: 9,
+            });
+            await manager.insertPage({ url: 'http://a.test/' });
+
+            const page = await excludingManager
+                .claimBestPage()
+                .finally(() => excludingManager.close());
+
+            assert.equal(page.url, 'http://a.test/');
+        });
+
         it('should work with a mongoSampleSize of 1', async () => {
             const smallSampleManager = new MongoManager(
                 { ...config, mongoSampleSize: 1 },
@@ -557,6 +582,24 @@ describe('MongoManager', () => {
             assert.equal(await manager.claimPluginPage(url), null);
         });
 
+        it('should refuse to a plugin a page that waits for its next try', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { error: true, nbTries: 1, retryDate: later(MINUTE) } },
+            );
+
+            assert.equal(await manager.claimPluginPage(url), null);
+        });
+
+        it('should find a page from any form of its url', async () => {
+            await manager.insertPage({ url });
+
+            const page = await manager.getPage('http://a.test#part');
+
+            assert.equal(page.url, url);
+        });
+
         it('should give the try back at a normal stop', async () => {
             const stoppedManager = new MongoManager(config, 'Test stopped');
             await stoppedManager.init();
@@ -715,6 +758,26 @@ describe('MongoManager', () => {
             assert.ok(retryDate <= later(60 * MINUTE));
         });
 
+        it('should wait longer after each failure', async () => {
+            await manager.insertPage({ url });
+
+            const second = await manager.saveFailedPage(
+                { url, nbTries: 2 },
+                '',
+            );
+            const third = await manager.saveFailedPage({ url, nbTries: 3 }, '');
+            const fourth = await manager.saveFailedPage(
+                { url, nbTries: 4 },
+                '',
+            );
+
+            assert.ok(second > later(3.9 * HOUR) && second <= later(4 * HOUR));
+            assert.ok(third > later(15.9 * HOUR) && third <= later(16 * HOUR));
+            assert.ok(
+                fourth > later(63.9 * HOUR) && fourth <= later(64 * HOUR),
+            );
+        });
+
         it('should not claim a failed page before its next try', async () => {
             await manager.insertPage({ url });
             await pages.updateOne(
@@ -745,6 +808,30 @@ describe('MongoManager', () => {
             assert.equal(page.nbTries, 2);
         });
 
+        it('should forget the date of the next try during a try', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { error: true, nbTries: 1, retryDate: ago(MINUTE) } },
+            );
+
+            await manager.insertAndClaimPage(url);
+
+            assert.equal((await manager.getPage(url)).retryDate, null);
+        });
+
+        it('should give up any page of the search engine that is not a search', async () => {
+            const helpUrl = 'https://duckduckgo.com/about';
+            await manager.insertPage({ url: helpUrl });
+
+            const retryDate = await manager.saveFailedPage(
+                { url: helpUrl, nbTries: 5 },
+                'refused',
+            );
+
+            assert.equal(retryDate, null);
+        });
+
         it('should give no next try to a page that fails at its last one', async () => {
             await manager.insertPage({ url });
             await pages.updateOne({ url }, { $set: { nbTries: 4 } });
@@ -773,18 +860,18 @@ describe('MongoManager', () => {
             assert.deepEqual({ nbFetch, score }, { nbFetch: 10, score: -50 });
         });
 
-        it('should lower the score of a domain at each failure', async () => {
+        it('should lower the error score of a domain at each failure, and keep its score', async () => {
             const page = await manager.insertAndClaimPage('http://a.test/');
             await manager.saveCrawledPage(page, {});
 
             await manager.saveFailedPage(page, 'refused');
             await manager.saveFailedPage(page, 'refused');
 
-            const { nbFetch, nbError, score } =
+            const { nbFetch, nbError, score, errorScore } =
                 await manager.getDomain('a.test');
             assert.deepEqual(
-                { nbFetch, nbError, score },
-                { nbFetch: 1, nbError: 2, score: -15 },
+                { nbFetch, nbError, score, errorScore },
+                { nbFetch: 1, nbError: 2, score: -5, errorScore: -15 },
             );
         });
 
@@ -794,12 +881,83 @@ describe('MongoManager', () => {
 
             await manager.saveCrawledPage(page, {});
 
-            const { nbFetch, nbError, score } =
+            const { nbFetch, nbError, errorScore } =
                 await manager.getDomain('a.test');
             assert.deepEqual(
-                { nbFetch, nbError, score },
-                { nbFetch: 1, nbError: 0, score: -5 },
+                { nbFetch, nbError, errorScore },
+                { nbFetch: 1, nbError: 0, errorScore: -5 },
             );
+        });
+
+        it('should rank a domain that has just failed after the others', async () => {
+            await manager.insertPage({
+                url: 'http://a.test/2',
+                fetchInterest: 9,
+            });
+            await manager.insertPage({
+                url: 'http://b.test/',
+                fetchInterest: 5,
+            });
+            const page = await manager.insertAndClaimPage('http://a.test/1');
+            await manager.saveFailedPage(page, 'refused');
+
+            const next = await manager.claimBestPage();
+
+            assert.equal(next.url, 'http://b.test/');
+        });
+
+        it('should rank the links to a domain that has just failed after the others', async () => {
+            const failing = await manager.insertPage({
+                url: 'http://a.test/2',
+                fetchInterest: 9,
+            });
+            const other = await manager.insertPage({
+                url: 'http://b.test/',
+                fetchInterest: 5,
+            });
+            const page = await manager.insertAndClaimPage('http://a.test/1');
+            await manager.saveFailedPage(page, 'refused');
+
+            const next = await manager.claimPreviousPage([failing, other]);
+
+            assert.equal(next.url, 'http://b.test/');
+        });
+
+        it('should rank a domain as before one hour after its last failure', async () => {
+            await manager.insertPage({
+                url: 'http://a.test/',
+                fetchInterest: 9,
+            });
+            await manager.insertPage({
+                url: 'http://b.test/',
+                fetchInterest: 5,
+            });
+            await domains.updateOne(
+                { domain: 'a.test' },
+                { $set: { errorScore: -100, errorDate: ago(61 * MINUTE) } },
+            );
+
+            const page = await manager.claimBestPage();
+
+            assert.equal(page.url, 'http://a.test/');
+            assert.equal(page.score, 9);
+        });
+
+        it('should apply the whole penalty again when a dead domain fails once more', async () => {
+            await manager.insertPage({ url: 'http://a.test/' });
+            await domains.updateOne(
+                { domain: 'a.test' },
+                { $set: { nbError: 20, errorDate: ago(61 * MINUTE) } },
+            );
+
+            await manager.saveFailedPage(
+                { url: 'http://a.test/', nbTries: 1 },
+                'refused',
+            );
+
+            const { errorScore, errorDate } = await manager.getDomain('a.test');
+            assert.equal(errorScore, -105);
+            assert.ok(errorDate > ago(MINUTE));
         });
 
         it('should create the domain when it does not exist', async () => {
@@ -851,6 +1009,20 @@ describe('MongoManager', () => {
             assert.equal(await manager.claimSearchPage(url), null);
         });
 
+        it('should keep a next try for a search that stops its crawler after several failures', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { nbTries: 7, retryDate: ago(MINUTE) } },
+            );
+
+            await manager.claimSearchPage(url);
+
+            const { retryDate } = await manager.getPage(url);
+            assert.ok(retryDate > later(59 * MINUTE));
+            assert.ok(retryDate <= later(60 * MINUTE));
+        });
+
         it('should claim a failed search again, even after 5 tries', async () => {
             await manager.insertPage({ url });
             await pages.updateOne({ url }, { $set: { nbTries: 7 } });
@@ -864,6 +1036,25 @@ describe('MongoManager', () => {
             const page = await manager.claimSearchPage(url);
 
             assert.equal(page.url, url);
+        });
+
+        it('should wait one hour after each failure of a search', async () => {
+            const retryDate = await manager.saveFailedPage(
+                { url, nbTries: 4 },
+                'refused',
+            );
+
+            assert.ok(retryDate > later(59 * MINUTE));
+            assert.ok(retryDate <= later(60 * MINUTE));
+        });
+
+        it('should give no next try to a search that stops its crawler 5 times', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne({ url }, { $set: { nbTries: 4 } });
+
+            await manager.claimSearchPage(url);
+
+            assert.equal((await manager.getPage(url)).retryDate, null);
         });
 
         it('should refuse a search that stopped its crawler 5 times', async () => {

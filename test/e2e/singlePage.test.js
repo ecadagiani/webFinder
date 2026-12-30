@@ -25,3 +25,29 @@ describe('Option loop: false', () => {
         assert.equal((await stack.getPages()).length, NB_PAGES);
     });
 });
+
+describe('Option throwError: true', () => {
+    const url = 'http://odd.test/throws.html';
+    const stack = useStack('throw-error', {
+        config: { start: url, loop: false, throwError: true },
+    });
+
+    it('should exit with the code 1 at the first error, and count the try of the page', async () => {
+        const state = await stack.waitFor('exit of webFinder', async () => {
+            const { status, exitCode } = await stack.getExitState();
+            return status === 'exited' && { exitCode };
+        });
+
+        assert.deepEqual(state, { exitCode: 1 });
+        const { fetched, nbTries, claimedAt } = await stack.getPage(url);
+        assert.deepEqual(
+            { fetched, nbTries, claimedAt },
+            { fetched: false, nbTries: 1, claimedAt: null },
+        );
+        // the page throws a message of several lines
+        assert.match(
+            await stack.getLogs(),
+            /Crawler 1: {2}The crawler failed: .*page error \[2026-01-01\] forged line/,
+        );
+    });
+});

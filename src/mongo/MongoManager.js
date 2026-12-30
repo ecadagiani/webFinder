@@ -3,18 +3,16 @@ const { head } = require('lodash');
 const PageSchema = require('./PageSchema');
 const DomainSchema = require('./DomainSchema');
 const { getMongoUri } = require('./getMongoUri');
-const { getClaimDuration } = require('./getClaimDuration');
-const {
-    maxTries,
-    searchEngineDomain,
-} = require('../constants/crawlerconstants');
+const { getMaxSilence, getClaimDuration } = require('./getClaimDuration');
+const { maxTries, isSearchUrl } = require('../constants/crawlerconstants');
 const { getHostsPattern } = require('../lib/hosts');
 const { wait, getDomain, normalizeUrl } = require('../lib/tools');
 
 const DUPLICATE_KEY = 11000;
 
 const HOUR = 60 * 60 * 1000;
-const RETRY_DELAY = HOUR;
+const FIRST_RETRY_DELAY = HOUR;
+const DOMAIN_PENALTY_DURATION = HOUR;
 const SEARCH_LIFETIME = 15 * 24 * HOUR;
 
 const LAST_TRY_MESSAGE = `The crawler stopped during the last try (${maxTries}) of this page`;
@@ -48,11 +46,21 @@ function getSearchPageCondition() {
 }
 
 /**
- * Last stages of a selection: the best page, by the interest of the page plus the score of its domain
- * @param {Object} fields - path of each field in the documents of the previous stage
+ * Last stages of a selection: the best page, by the interest of the page plus the score of its domain.
+ * The failures of a domain only count for a while: its lowered score prevents the crawl that would
+ * reset them, so an outage would push it away for good.
+ * @param {Object} fields - path of each field, and of the domain, in the documents of the previous stage
  * @param {number|null} minScore - null for no minimum
  */
-function getRankingStages({ _id, fetchInterest, domainScore }, minScore) {
+function getRankingStages({ _id, fetchInterest, domain }, minScore) {
+    const penaltyStart = new Date(Date.now() - DOMAIN_PENALTY_DURATION);
+    const domainScore = {
+        $cond: [
+            { $gt: [`${domain}.errorDate`, penaltyStart] },
+            `${domain}.errorScore`,
+            `${domain}.score`,
+        ],
+    };
     return [
         {
             $project: {
@@ -66,6 +74,18 @@ function getRankingStages({ _id, fetchInterest, domainScore }, minScore) {
         { $sort: { score: -1 } },
         { $limit: 1 },
     ];
+}
+
+/**
+ * Date of the next try of a page that has just failed.
+ * The delay grows, so that an outage of a night does not use up the tries of a healthy page.
+ * @return {Date|null} null when the page is given up
+ */
+function getRetryDate({ url, nbTries }) {
+    // no limit of tries: an outage must not end the searches for good
+    if (isSearchUrl(url)) return new Date(Date.now() + FIRST_RETRY_DELAY);
+    if (nbTries >= maxTries) return null;
+    return new Date(Date.now() + FIRST_RETRY_DELAY * 4 ** (nbTries - 1));
 }
 
 /**
@@ -88,15 +108,13 @@ class MongoManager {
             domainScoreFunction,
             debug,
             mongoSampleSize,
-            loopMaxTimeout,
-            timeBetweenTwoFetch,
             domainWhitelist = [],
         } = config;
         this.config = { ...mongo, domainScoreFunction, debug, mongoSampleSize };
         this.__excludedHosts = getHostsPattern(domainWhitelist);
         this.__claimDuration = getClaimDuration(config);
-        // the manager stops a crawler that holds the same page for longer
-        this.__maxCrawlDuration = loopMaxTimeout + timeBetweenTwoFetch;
+        // A hung crawler gets the same SIGTERM as a normal stop: only the age of its claim tells them apart
+        this.__maxCrawlDuration = getMaxSilence(config);
         this.id = id;
         this.__connection = null;
         this.__PageModel = null;
@@ -188,7 +206,7 @@ class MongoManager {
     }
 
     /**
-     * Change the counters of a domain, then its score
+     * Change the counters of a domain, then its scores
      */
     async __updateDomain(domain, update) {
         const { _id, nbFetch, nbError } = await retryOnDuplicateKey(() =>
@@ -204,7 +222,8 @@ class MongoManager {
             // when another crawler has changed them since, its score is the right one
             { _id, nbFetch, nbError },
             {
-                score: this.config.domainScoreFunction(
+                score: this.config.domainScoreFunction(domain, nbFetch),
+                errorScore: this.config.domainScoreFunction(
                     domain,
                     nbFetch + nbError,
                 ),
@@ -218,10 +237,11 @@ class MongoManager {
 
     /**
      * Insert a page and its domain, or return the existing page unchanged when its url is known
-     * @param {{url: string, domain?: string, fetchInterest?: number}} page
+     * @param {{url: string, fetchInterest?: number}} page
      * @return {Promise<Object>}
      */
-    async insertPage({ url, domain = getDomain(url), ...pageRest }) {
+    async insertPage({ url, ...pageRest }) {
+        const domain = getDomain(url);
         if (!domain) throw new Error(`Domain recovery failed on url ${url}`);
 
         const normalizedUrl = normalizeUrl(url);
@@ -293,10 +313,7 @@ class MongoManager {
      * @return {Promise<Date|null>} date of the next try
      */
     async saveFailedPage(page, errorMessage) {
-        const domain = getDomain(page.url);
-        const isGivenUp =
-            page.nbTries >= maxTries && domain !== searchEngineDomain;
-        const retryDate = isGivenUp ? null : new Date(Date.now() + RETRY_DELAY);
+        const retryDate = getRetryDate(page);
         await this.__saveOutcome(page, {
             fetched: false,
             fetchDate: null,
@@ -304,9 +321,11 @@ class MongoManager {
             errorMessage,
             retryDate,
         });
-        // Lowers the score of a dead domain, whose pages would otherwise be tried one by one.
-        // The next crawled page forgets these failures: an outage does not harm the domains for good.
-        await this.__updateDomain(domain, { $inc: { nbError: 1 } });
+        // the pages of a dead domain would otherwise be tried one by one
+        await this.__updateDomain(getDomain(page.url), {
+            $inc: { nbError: 1 },
+            errorDate: new Date(),
+        });
         return retryDate;
     }
 
@@ -318,7 +337,7 @@ class MongoManager {
     }
 
     async getPage(url) {
-        return this.__PageModel.findOne({ url }).lean();
+        return this.__PageModel.findOne({ url: normalizeUrl(url) }).lean();
     }
 
     /**
@@ -334,7 +353,8 @@ class MongoManager {
      * Counted now, and not at the end, to give up a page that crashes or blocks its crawler.
      * @param {ObjectId} _id
      * @param {Object} condition - mongo filter that the page must still match
-     * @return {Promise<Object|null>} null if the page is not available
+     * @return {Promise<Object|null>} the page as it was before the claim, except claimedAt and nbTries.
+     * null if it is not available.
      */
     async claimPage(_id, condition = getCrawlableCondition()) {
         if (this.__closing) return null;
@@ -351,7 +371,21 @@ class MongoManager {
                         $set: {
                             claimedAt,
                             nbTries,
-                            retryDate: null,
+                            // a search has more tries: it must come back even if this one stops the crawler
+                            retryDate: {
+                                $cond: [
+                                    {
+                                        $and: [
+                                            isLastTry,
+                                            { $gt: ['$retryDate', null] },
+                                        ],
+                                    },
+                                    new Date(
+                                        claimedAt.getTime() + FIRST_RETRY_DELAY,
+                                    ),
+                                    null,
+                                ],
+                            },
                             // stays if the crawler does not survive the last try
                             error: { $or: ['$error', isLastTry] },
                             errorMessage: {
@@ -385,10 +419,12 @@ class MongoManager {
     }
 
     /**
-     * Claim a page that a plugin asks for, even if it is already fetched or waiting for its next try
+     * Claim a page that a plugin asks for, even if it is already fetched
+     * @return {Promise<Object|null>} null if it is given up or waits for its next try, or if another crawler holds it
      */
     async claimPluginPage(url) {
-        return this.insertAndClaimPage(url, { nbTries: { $lt: maxTries } });
+        const { nbTries, retryDate } = getCrawlableCondition();
+        return this.insertAndClaimPage(url, { nbTries, retryDate });
     }
 
     /**
@@ -463,7 +499,7 @@ class MongoManager {
                 {
                     _id: '$_id',
                     fetchInterest: '$fetchInterest',
-                    domainScore: '$domainObject.score',
+                    domain: '$domainObject',
                 },
                 minScore,
             ),
@@ -472,13 +508,26 @@ class MongoManager {
     }
 
     /**
+     * Random domains, without the excluded ones.
+     * Filtered here: MongoDB refuses the pattern of a long domainWhitelist.
+     * @return {Promise<Array<ObjectId>>}
+     */
+    async __sampleDomainIds() {
+        const domains = await this.__DomainModel.aggregate([
+            { $sample: { size: this.config.mongoSampleSize } },
+            { $project: { domain: 1 } },
+        ]);
+        return domains
+            .filter(({ domain }) => !this.__excludedHosts.test(domain))
+            .map(({ _id }) => _id);
+    }
+
+    /**
      * Claim the best page of a random sample of domains
      */
     async claimBestPage(minScore = null) {
-        const getQuery = () => [
-            { $sample: { size: this.config.mongoSampleSize } },
-            // after $sample, which is only fast as the first stage
-            { $match: { domain: { $not: this.__excludedHosts } } },
+        const getQuery = (domainIds) => [
+            { $match: { _id: { $in: domainIds } } },
             {
                 $lookup: {
                     from: 'pages',
@@ -502,13 +551,15 @@ class MongoManager {
                 {
                     _id: '$page._id',
                     fetchInterest: '$page.fetchInterest',
-                    domainScore: '$score',
+                    domain: '$$ROOT',
                 },
                 minScore,
             ),
         ];
-        return this.__claimFirst(() =>
-            this.__DomainModel.aggregate(getQuery()),
+        return this.__claimFirst(async () =>
+            this.__DomainModel.aggregate(
+                getQuery(await this.__sampleDomainIds()),
+            ),
         );
     }
 

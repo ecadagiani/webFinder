@@ -1,6 +1,16 @@
 const { template, find, sampleSize } = require('lodash');
 const { getRndInteger, getDomain } = require('../lib/tools');
-const { searchEngineUrl } = require('../constants/crawlerconstants');
+const { maxTries, searchEngineUrl } = require('../constants/crawlerconstants');
+
+/**
+ * Why a page asked by a plugin could not be claimed, for the logs
+ */
+function getRefusalReason({ nbTries, retryDate }) {
+    if (nbTries >= maxTries) return `no try left (${maxTries})`;
+    if (retryDate > new Date())
+        return `next try after ${retryDate.toISOString()}`;
+    return 'another crawler holds it';
+}
 
 async function __tryToGetNewPage(previousDiscoveredPages = [], errorCount = 0) {
     if (this.isStopping) return null;
@@ -50,6 +60,10 @@ async function __getNewPage(previousDiscoveredPages = []) {
             this.logDebug('new link resolved by plugin: ', pluginPage);
             return pluginPage;
         }
+        const refusedPage = await this.mongoManager.getPage(pluginNewUrl);
+        this.log(
+            `url of a plugin ignored: ${getRefusalReason(refusedPage)} - ${pluginNewUrl}`,
+        );
     }
 
     /* process by PREVIOUS PAGE -------------------- */

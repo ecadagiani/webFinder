@@ -99,6 +99,192 @@ describe('checkConfig', () => {
         );
     });
 
+    it('should reject a tag that is not a string', () => {
+        assert.throws(() => checkConfig({ interestTag: [{ impact: 5 }] }), {
+            message:
+                'The option "interestTag" holds {"impact":5}, which is not a tag. Write a string, or { "tag", "impact" }',
+        });
+    });
+
+    it('should reject a null in the place of a tag', () => {
+        assert.throws(() => checkConfig({ uninterestingTagUrl: [null] }), {
+            message:
+                'The option "uninterestingTagUrl" holds null, which is not a tag. Write a string, or { "tag", "impact" }',
+        });
+    });
+
+    it('should accept the hosts to exclude', () => {
+        assert.doesNotThrow(() =>
+            checkConfig({
+                domainWhitelist: [
+                    'a.com',
+                    'WWW.A.com',
+                    'localhost',
+                    '192.168.1.1',
+                    '[::1]',
+                    'xn--mnchen-3ya.de',
+                ],
+            }),
+        );
+    });
+
+    it('should reject a domainWhitelist that is not an array', () => {
+        assert.throws(() => checkConfig({ domainWhitelist: 'a.com' }), {
+            message: 'The option "domainWhitelist" must be an array of hosts',
+        });
+    });
+
+    it('should say how to write a host to exclude', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['a.com', '*.b.com'] }),
+            {
+                message:
+                    'The option "domainWhitelist" holds "*.b.com", which is not a host. Write it like "example.com", which also covers its subdomains: without scheme, port, path or "*", and in the "xn--" form if it has accents',
+            },
+        );
+    });
+
+    it('should reject a host to exclude that starts with a dot', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['.a.com'] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should reject a host to exclude that ends with a dot', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['a.com.'] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should reject a url in the place of a host to exclude', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['https://a.com'] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should reject a host to exclude with a port', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['a.com:8080'] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should reject a host to exclude with a path', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['a.com/docs'] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should reject a host to exclude with accents', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['münchen.de'] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should reject an IPv6 address to exclude without brackets', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: ['::1'] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should reject a null in the place of a host to exclude', () => {
+        assert.throws(
+            () => checkConfig({ domainWhitelist: [null] }),
+            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+        );
+    });
+
+    it('should accept to wait for nothing', () => {
+        assert.doesNotThrow(() =>
+            checkConfig({ timeBetweenTwoFetch: 0, crawlerProcessExitWait: 0 }),
+        );
+    });
+
+    it('should reject a timeBetweenTwoFetch that is a string', () => {
+        assert.throws(() => checkConfig({ timeBetweenTwoFetch: '2000' }), {
+            message:
+                'The option "timeBetweenTwoFetch" must be a number of milliseconds',
+        });
+    });
+
+    it('should reject a negative crawlerProcessExitWait', () => {
+        assert.throws(() => checkConfig({ crawlerProcessExitWait: -1 }), {
+            message:
+                'The option "crawlerProcessExitWait" must be a number of milliseconds',
+        });
+    });
+
+    it('should reject a loopMaxTimeout of 0', () => {
+        assert.throws(() => checkConfig({ loopMaxTimeout: 0 }), {
+            message:
+                'The option "loopMaxTimeout" must be a number of milliseconds above 0',
+        });
+    });
+
+    it('should reject a waitForPageLoadTimeout of 0', () => {
+        assert.throws(() => checkConfig({ waitForPageLoadTimeout: 0 }), {
+            message:
+                'The option "waitForPageLoadTimeout" must be a number of milliseconds above 0',
+        });
+    });
+
+    it('should reject a timeoutForBodyAppear that is a string', () => {
+        assert.throws(() => checkConfig({ timeoutForBodyAppear: '5000' }), {
+            message:
+                'The option "timeoutForBodyAppear" must be a number of milliseconds above 0',
+        });
+    });
+
+    it('should reject a pluginTimeout of null', () => {
+        assert.throws(() => checkConfig({ pluginTimeout: null }), {
+            message:
+                'The option "pluginTimeout" must be a number of milliseconds above 0',
+        });
+    });
+
+    it('should complete an interestRandRange with the default one', () => {
+        assert.doesNotThrow(() =>
+            checkConfig({ interestRandRange: { max: 50 } }),
+        );
+    });
+
+    it('should accept an interestRandRange of null', () => {
+        assert.doesNotThrow(() => checkConfig({ interestRandRange: null }));
+    });
+
+    it('should reject an interestRandRange whose min is above the default max', () => {
+        assert.throws(() => checkConfig({ interestRandRange: { min: 5 } }), {
+            message:
+                'The option "interestRandRange" must be { "min", "max" } with "min" not above "max", or null for no random part',
+        });
+    });
+
+    it('should reject an interestRandRange of false', () => {
+        assert.throws(
+            () => checkConfig({ interestRandRange: false }),
+            /^Error: The option "interestRandRange" must be/,
+        );
+    });
+
+    it('should accept a domainScoreFunction that excludes a domain with -Infinity', () => {
+        assert.doesNotThrow(() =>
+            checkConfig({ domainScoreFunction: '() => -Infinity' }),
+        );
+    });
+
+    it('should reject a domainScoreFunction that returns NaN', () => {
+        assert.throws(() => checkConfig({ domainScoreFunction: '() => NaN' }), {
+            message:
+                'The option "domainScoreFunction" must return a number, not NaN',
+        });
+    });
+
     it('should reject a domainScoreFunction that is not a function', () => {
         assert.throws(
             () => checkConfig({ domainScoreFunction: '5' }),

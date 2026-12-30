@@ -8,7 +8,13 @@ const MIN_PROTOCOL_TIMEOUT = 30000;
  * @param {Object} env - environment variables
  */
 function getLaunchOptions(
-    { browserLanguage, browserOptions, waitForPageLoadTimeout },
+    {
+        browserLanguage,
+        browserOptions,
+        waitForPageLoadTimeout,
+        timeoutForBodyAppear,
+        pluginTimeout,
+    },
     env,
 ) {
     return {
@@ -21,11 +27,15 @@ function getLaunchOptions(
         handleSIGHUP: false,
         // Chromium would keep every attachment linked by a page on the disk
         downloadBehavior: { policy: 'deny' },
+        // Puppeteer lets the pages open windows without limit
+        ignoreDefaultArgs: ['--disable-popup-blocking'],
         // Limit of each command to the browser, such as a script in a page that is blocked.
-        // Above the timeout of the navigation, which is a command too: it would cut a slow page.
+        // Above the options that limit one command, such as a navigation: it would cut them.
         protocolTimeout: Math.max(
             MIN_PROTOCOL_TIMEOUT,
             waitForPageLoadTimeout + 1000,
+            timeoutForBodyAppear + 1000,
+            pluginTimeout + 1000,
         ),
         ...browserOptions,
         args: [

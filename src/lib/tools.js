@@ -41,13 +41,6 @@ function getExtension(pathname) {
 }
 
 /**
- * Tells whether the browser would stay in the same document to go from a url to the other
- */
-function isSameDocument(url, otherUrl) {
-    return url.split('#')[0] === otherUrl.split('#')[0];
-}
-
-/**
  * @param {string} url
  * @return {{uriScheme, extension, pathname, hostname, port}|null} null if the url is invalid
  */
@@ -111,7 +104,6 @@ module.exports = {
     getRndInteger,
     getUrlParts,
     getDomain,
-    isSameDocument,
     normalizeUrl,
     getStartUrl,
     getExecutablePath,
