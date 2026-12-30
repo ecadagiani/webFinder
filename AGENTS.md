@@ -17,6 +17,9 @@ No test and no check loads a third-party site. Do not start `example/` or `npm r
 - Each crawler is a separate process, with its own Chromium and its own instance of the plugins. What crawlers share goes through MongoDB.
 - MongoDB is also the queue. A crawler claims a page with an atomic update (`claimPage` in `src/mongo/MongoManager.js`) before it loads it. A new way to choose a page must go through this claim, or two crawlers load the same page.
 - `claimPage` counts a try before the page is loaded, so that a page which kills its crawler ends up given up. Each crawled page then gets one outcome, written only by `saveCrawledPage`, `saveSkippedPage`, or `saveFailedPage`.
+- A condition given to `claimPage` must keep the limits of `getCrawlableCondition` on `nbTries` and `retryDate`, or a failing page is loaded in a loop. Only the searches have their own rule.
+- A claim must outlive the crawler that holds it. If a crawler can wait longer between a claim and its next message to the manager, count it in `src/mongo/getClaimDuration.js`.
+- `renewPage` gives a new tab to each attempt on a page, and closes all the others. Put a listener or a setting that every page needs in `initPage`, and do not keep `this.page` from one page to the next: the scripts of a page could otherwise act on the next one.
 - In `src/Crawler/Crawler*.js`, a function that uses `this` works only once it is bound in the constructor of `Crawler`.
 - A crawled page is hostile input: its scripts can throw any value, with any text. Pass what you catch through `src/lib/getErrorText.js` before you log or store it, as the failure of a page does.
 - Unless `searchTags` is empty, the crawler queries DuckDuckGo by itself when no stored page scores high enough. A local start URL is not enough to keep a test off the web: run it on a Docker network with `internal: true`, as `test/e2e/compose.yml` does.
