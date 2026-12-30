@@ -1,9 +1,16 @@
 const Manager = require('./Manager');
+const { loadConfig } = require('./lib/loadConfig');
 
 async function startManager() {
-    const manager = new Manager();
+    const manager = new Manager(loadConfig());
+    process.on('SIGTERM', () => manager.stop());
+    process.on('SIGINT', () => manager.stop());
+
     await manager.init();
-    manager.start();
+    await manager.start();
 }
 
-startManager();
+startManager().catch((err) => {
+    console.error(`webFinder cannot start: ${err.message}`);
+    process.exit(1);
+});
