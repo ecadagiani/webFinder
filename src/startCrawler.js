@@ -1,4 +1,5 @@
 const Crawler = require('./Crawler/Crawler');
+const { getErrorText } = require('./lib/getErrorText');
 const { loadConfig } = require('./lib/loadConfig');
 
 const ORPHAN_EXIT_DELAY = 5000;
@@ -29,7 +30,11 @@ async function startCrawler() {
     } catch (err) {
         // once the crawler is stopping, its work in progress is expected to fail
         if (!crawler.isStopping) {
-            crawler.logError('The crawler failed: ', err);
+            // on one line: the message can come from a crawled page
+            crawler.logError(
+                'The crawler failed: ',
+                getErrorText(err?.stack ?? err),
+            );
             await stop(1);
         }
     }
