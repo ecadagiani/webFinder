@@ -33,6 +33,7 @@ describe('Crawl of a site by one crawler', () => {
         Object.fromEntries(list.map((page) => [page.url, getValue(page)]));
 
     it('should store each reachable page once, and no refused link', () => {
+        // /guide/puppeteer.html#widget is the same page as /guide/puppeteer.html
         // refused: /photo.png, /hidden.html, http://excluded.test/, mailto:, ftp: and javascript:
         assert.deepEqual(pages.map(({ url }) => url).sort(), [
             'http://alpha.test/',
