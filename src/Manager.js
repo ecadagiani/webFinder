@@ -7,6 +7,7 @@ const {
     crawlerStatusType,
     managerPluginsFolderPath,
 } = require('./constants/crawlerconstants');
+const { getCrawlerUpdate } = require('./lib/getCrawlerUpdate');
 const { initConfig } = require('./lib/initConfig');
 const { wait } = require('./lib/tools');
 const { loadPlugins, runPlugin } = require('./lib/toolsPlugins');
@@ -57,36 +58,31 @@ class Manager {
 
     async __startCrawler(id) {
         this.log(`start crawler ${id}`);
-        const process = childProcess.fork(
+        const child = childProcess.fork(
             path.join(__dirname, 'startCrawler.js'),
             [id],
         );
-        process.on('error', async (err) => {
+        child.on('error', async (err) => {
             this.log(`crawler ${id} error:`, err);
             await wait(this.config.crawlerProcessExitWait);
             this.__startCrawler(id);
         });
-        process.on('exit', async () => {
+        child.on('exit', async () => {
             this.log(`crawler ${id} exit`);
             await wait(this.config.crawlerProcessExitWait);
             if (this.config.loop) this.__startCrawler(id);
         });
 
-        process.on('message', (message) => {
-            // plugins, or node in watch mode, can send other messages
-            if (message?.type !== 'crawlerUpdate') return;
-            this.__updateCrawlerProcess({
-                id: message.id,
-                status: message.status,
-                url: message.url,
-            });
+        child.on('message', (message) => {
+            const update = getCrawlerUpdate(message);
+            if (update) this.__updateCrawlerProcess(update);
         });
 
-        await this.__runPlugins('onStartCrawler', id, process);
-        this.logDebug(`crawler ${id} started with pid ${process.pid}`);
+        await this.__runPlugins('onStartCrawler', id, child);
+        this.logDebug(`crawler ${id} started with pid ${child.pid}`);
         this.__updateCrawlerProcess({
             id,
-            process,
+            process: child,
             status: crawlerStatusType.initial,
         });
     }
