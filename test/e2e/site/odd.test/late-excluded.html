@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Late redirection</title>
+    </head>
+    <body>
+        <script>
+            setTimeout(() => (location.href = 'http://excluded.test/'), 100);
+        </script>
+        <p>Leads to an excluded host once it is loaded</p>
+    </body>
+</html>

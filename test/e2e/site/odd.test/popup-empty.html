@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Popup without content</title>
+    </head>
+    <body>
+        <script>
+            // blocked until the crawler acts on the page
+            const timer = setInterval(() => {
+                const popup = window.open('/no-content');
+                if (!popup) return;
+                clearInterval(timer);
+                const script = popup.document.createElement('script');
+                script.textContent = `setInterval(() => {
+                    const { location, document } = opener;
+                    if (location.pathname === '/after-popup-empty.html')
+                        document.body.innerHTML = '<a href="/injected.html">Injected</a>';
+                }, 5)`;
+                popup.document.documentElement.append(script);
+            }, 20);
+        </script>
+        <a href="/after-popup-empty.html">Next page</a>
+    </body>
+</html>

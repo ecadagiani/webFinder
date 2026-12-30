@@ -10,7 +10,8 @@ const {
 const { getCrawlerUpdate } = require('./lib/getCrawlerUpdate');
 const { initConfig } = require('./lib/initConfig');
 const { wait } = require('./lib/tools');
-const { loadPlugins, runPlugin } = require('./lib/toolsPlugins');
+const { loadPlugins, runOwnerPlugins } = require('./lib/toolsPlugins');
+const { getMaxSilence } = require('./mongo/getClaimDuration');
 const MongoManager = require('./mongo/MongoManager');
 
 function isAlive(child) {
@@ -43,18 +44,20 @@ class Manager {
             this.logDebug.bind(this),
         );
 
+        // before the first onStartCrawler and onCrawlerUpdate
+        await this.__runPlugins('onInit');
         for (let i = 0; i < this.config.nbCrawler; i++) {
             await this.__startCrawler(i + 1);
         }
-        await this.__runPlugins('onInit');
         this.log('initialised');
     }
 
     async start() {
         if (this.isStopping) return;
+        const maxSilence = getMaxSilence(this.config);
         this.__interval = setInterval(() => {
             this.crawlerProcess.forEach(({ id, lastUpdate }) => {
-                if (Date.now() - lastUpdate > this.config.loopMaxTimeout)
+                if (Date.now() - lastUpdate > maxSilence)
                     this.__stopCrawler(id);
             });
         }, 1000);
@@ -206,16 +209,7 @@ class Manager {
     }
 
     async __runPlugins(pluginMethod, ...params) {
-        return runPlugin({
-            plugins: this.__plugins,
-            timeout: this.config.pluginTimeout,
-            pluginMethod,
-            params,
-            handleError: (e) => {
-                if (this.config.showPluginTimeoutError)
-                    this.logError('Plugin error:', e.message);
-            },
-        });
+        return runOwnerPlugins(this, pluginMethod, params);
     }
 
     log(...texts) {

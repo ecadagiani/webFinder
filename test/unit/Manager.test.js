@@ -5,6 +5,7 @@ const { EventEmitter } = require('node:events');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const Manager = require('../../src/Manager');
+const MongoManager = require('../../src/mongo/MongoManager');
 
 describe('Manager', () => {
     it('should restart a crawler once when its process emits exit and error', async (t) => {
@@ -176,5 +177,48 @@ describe('Manager', () => {
         await manager.stop();
 
         assert.deepEqual(exit.mock.calls[0].arguments, [0]);
+    });
+
+    it('should run onInit before it starts the crawlers', async (t) => {
+        t.mock.method(console, 'log', () => {});
+        t.mock.method(MongoManager.prototype, 'init', () => {});
+        const manager = new Manager({ nbCrawler: 1 });
+        const calls = [];
+        manager.__runPlugins = (hook) => calls.push(hook);
+        manager.__startCrawler = (id) => calls.push(`crawler ${id}`);
+
+        await manager.init();
+
+        assert.deepEqual(calls, ['onInit', 'crawler 1']);
+    });
+
+    it('should let a crawler wait timeBetweenTwoFetch in addition to loopMaxTimeout', async (t) => {
+        t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+        const manager = new Manager({
+            loopMaxTimeout: 3000,
+            timeBetweenTwoFetch: 8000,
+        });
+        manager.crawlerProcess = [{ id: 1, lastUpdate: 0 }];
+        manager.__stopCrawler = t.mock.fn();
+        await manager.start();
+
+        t.mock.timers.tick(11000);
+
+        assert.equal(manager.__stopCrawler.mock.callCount(), 0);
+    });
+
+    it('should stop a crawler that gives no news for longer', async (t) => {
+        t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+        const manager = new Manager({
+            loopMaxTimeout: 3000,
+            timeBetweenTwoFetch: 8000,
+        });
+        manager.crawlerProcess = [{ id: 1, lastUpdate: 0 }];
+        manager.__stopCrawler = t.mock.fn();
+        await manager.start();
+
+        t.mock.timers.tick(12000);
+
+        assert.deepEqual(manager.__stopCrawler.mock.calls[0].arguments, [1]);
     });
 });

@@ -7,10 +7,11 @@ const {
 } = require('../constants/crawlerconstants');
 
 const MongoManager = require('../mongo/MongoManager');
-const { loadPlugins, runPlugin } = require('../lib/toolsPlugins');
+const { loadPlugins, runOwnerPlugins } = require('../lib/toolsPlugins');
 const { getLaunchOptions } = require('../lib/getLaunchOptions');
 const { wait, withTimeout, getStartUrl } = require('../lib/tools');
 const { initConfig } = require('../lib/initConfig');
+const { closeDialog } = require('./closeDialog');
 
 const {
     error,
@@ -22,8 +23,10 @@ const {
 } = require('./CrawlerLog');
 const {
     __tryToFetchPage,
-    __savePageError,
     __recoverBrowser,
+    checkSelectorSyntax,
+    __navigate,
+    __skipRefusedRedirection,
     _fetchPageData,
     fetchPage,
 } = require('./CrawlerFetchPage');
@@ -54,8 +57,9 @@ class Crawler {
         this.logTime = logTime.bind(this);
         this.logTimeEnd = logTimeEnd.bind(this);
         this.__tryToFetchPage = __tryToFetchPage.bind(this);
-        this.__savePageError = __savePageError.bind(this);
         this.__recoverBrowser = __recoverBrowser.bind(this);
+        this.__navigate = __navigate.bind(this);
+        this.__skipRefusedRedirection = __skipRefusedRedirection.bind(this);
         this.fetchPage = fetchPage.bind(this);
         this._fetchPageData = _fetchPageData.bind(this);
         this.__getRandomSearchEngineUrl = __getRandomSearchEngineUrl.bind(this);
@@ -78,6 +82,8 @@ class Crawler {
         this.__setStatus(Crawler.statusType.initialising);
         await this.initBrowser();
         await this.initPage();
+        // before any claim: each page would fail
+        await checkSelectorSyntax(this.page, this.config);
 
         this.mongoManager = new MongoManager(this.config, `Crawler ${this.id}`);
         await this.mongoManager.init();
@@ -98,6 +104,8 @@ class Crawler {
 
     async initPage() {
         this.page = await this.browser.newPage();
+        // a dialog blocks its page until it is closed
+        this.page.on('dialog', closeDialog);
     }
 
     async closeBrowser() {
@@ -113,35 +121,70 @@ class Crawler {
         }
     }
 
+    async restartBrowser() {
+        await this.closeBrowser();
+        await this.initBrowser();
+        await this.initPage();
+    }
+
     /**
-     * @return {Promise<boolean>} false when the browser does not answer
+     * Take a new tab, and close the others: the scripts of a page could cancel or replace the load of the
+     * next one, and the windows that it opens would run for ever
      */
-    async closePage() {
-        const { page } = this;
-        this.page = null;
-        if (!page || page.isClosed()) return true;
+    async renewPage() {
+        const previousPage = this.page;
         try {
-            await withTimeout(page.close(), CLOSE_TIMEOUT);
-            return true;
+            // first: a browser with a screen ends with its last tab
+            await this.initPage();
+            if (!previousPage.isClosed())
+                await withTimeout(previousPage.close(), CLOSE_TIMEOUT);
+            await this.__closeOtherTabs();
         } catch (err) {
-            this.logError('an error occured in closePage', err.message);
-            return false;
+            if (this.isStopping) throw err;
+            this.logError(
+                'the browser does not answer, restart it:',
+                err.message,
+            );
+            await this.restartBrowser();
         }
     }
 
     /**
-     * Close everything, whatever the crawler is doing: the work in progress fails, and its page is released
+     * With the protocol of the browser: puppeteer does not know the windows whose url gives no content
      */
-    stop() {
-        this.__stopPromise ??= this.__close();
+    async __closeOtherTabs() {
+        const session = await this.page.createCDPSession();
+        const { targetInfo } = await session.send('Target.getTargetInfo');
+        const { targetInfos } = await session.send('Target.getTargets');
+        // settled: a window can close by itself in the meantime
+        await Promise.allSettled(
+            targetInfos
+                .filter(
+                    ({ type, targetId }) =>
+                        type === 'page' && targetId !== targetInfo.targetId,
+                )
+                .map(({ targetId }) =>
+                    session.send('Target.closeTarget', { targetId }),
+                ),
+        );
+        await session.detach();
+    }
+
+    /**
+     * Close everything, whatever the crawler is doing: the work in progress fails, and its page is released
+     * @param {Object} options
+     * @param {boolean} options.hasFailed - see MongoManager.close
+     */
+    stop({ hasFailed = false } = {}) {
+        this.__stopPromise ??= this.__close(hasFailed);
         return this.__stopPromise;
     }
 
-    async __close() {
+    async __close(hasFailed) {
         this.__setStatus(Crawler.statusType.stopping);
         await this.__runPlugins('onStop');
         await this.closeBrowser();
-        if (this.mongoManager) await this.mongoManager.close();
+        if (this.mongoManager) await this.mongoManager.close({ hasFailed });
         this.__setStatus(Crawler.statusType.stopped);
     }
 
@@ -218,16 +261,7 @@ class Crawler {
     }
 
     async __runPlugins(pluginMethod, ...params) {
-        return runPlugin({
-            plugins: this.__plugins,
-            timeout: this.config.pluginTimeout,
-            pluginMethod,
-            params,
-            handleError: (e) => {
-                if (this.config.showPluginTimeoutError)
-                    this.logError('Plugin error:', e.message);
-            },
-        });
+        return runOwnerPlugins(this, pluginMethod, params);
     }
 
     /**

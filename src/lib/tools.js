@@ -2,16 +2,19 @@ function wait(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// its own code: puppeteer also names its errors TimeoutError
+const OPERATION_TIMEOUT = 'OPERATION_TIMEOUT';
+
 /**
- * Settle like the promise, or reject once the timeout is over
+ * Settle like the promise, or reject once the timeout is over, with the code OPERATION_TIMEOUT
  */
 async function withTimeout(promise, timeout) {
     let timer;
     const timeoutPromise = new Promise((resolve, reject) => {
-        timer = setTimeout(
-            () => reject(new Error(`operation timed out after ${timeout} ms`)),
-            timeout,
-        );
+        timer = setTimeout(() => {
+            const err = new Error(`operation timed out after ${timeout} ms`);
+            reject(Object.assign(err, { code: OPERATION_TIMEOUT }));
+        }, timeout);
     });
     try {
         return await Promise.race([promise, timeoutPromise]);
@@ -31,8 +34,15 @@ function getRndInteger(min, max) {
 }
 
 /**
+ * @return {string|undefined} in lower case. A version such as /docs/3.12 is not an extension.
+ */
+function getExtension(pathname) {
+    return /\.(?!\d+$)([a-z0-9]{1,10})$/i.exec(pathname)?.[1].toLowerCase();
+}
+
+/**
  * @param {string} url
- * @return {{uriScheme, extension, domain, pathname, hostname, port}|null} null if the url is invalid
+ * @return {{uriScheme, extension, pathname, hostname, port}|null} null if the url is invalid
  */
 function getUrlParts(url) {
     let parsedUrl;
@@ -45,8 +55,7 @@ function getUrlParts(url) {
     const { protocol, hostname, pathname, port } = parsedUrl;
     return {
         uriScheme: /[\w-]+/.exec(protocol)?.[0],
-        extension: /\.(\w+$)/.exec(pathname)?.[1],
-        domain: /[\w-]+\.(\w+|(co|com)\.\w+)$/.exec(hostname)?.[0],
+        extension: getExtension(pathname),
         pathname,
         hostname,
         port,
@@ -57,7 +66,6 @@ function getDomain(url) {
     const urlParts = getUrlParts(url);
     if (!urlParts) return null;
     return urlParts.hostname;
-    // return urlParts.domain;
 }
 
 /**
@@ -90,6 +98,7 @@ function getExecutablePath(browserOptions, env) {
 }
 
 module.exports = {
+    OPERATION_TIMEOUT,
     wait,
     withTimeout,
     getRndInteger,

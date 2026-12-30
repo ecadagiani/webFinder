@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Endless popup</title>
+    </head>
+    <body>
+        <script>
+            // on another site: here, it would block this page too
+            const url = 'http://blocking.test/endless-window.html';
+            // blocked until the crawler acts on the page
+            const timer = setInterval(() => {
+                if (window.open(url)) clearInterval(timer);
+            }, 20);
+        </script>
+        <p>Opens a window whose script never ends</p>
+    </body>
+</html>

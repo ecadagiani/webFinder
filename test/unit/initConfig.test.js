@@ -162,4 +162,22 @@ describe('initConfig', () => {
 
         assert.deepEqual(config.interestTagUrl, [{ tag: 'docs', impact: 2 }]);
     });
+
+    it('should complete a partial interestRandRange with the default one', () => {
+        const config = initConfig(
+            { interestRandRange: { max: 50 } },
+            { interestRandRange: { min: 0, max: 2 } },
+        );
+
+        assert.deepEqual(config.interestRandRange, { min: 0, max: 50 });
+    });
+
+    it('should keep an interestRandRange of null, for no random part', () => {
+        const config = initConfig(
+            { interestRandRange: null },
+            { interestRandRange: { min: 0, max: 2 } },
+        );
+
+        assert.equal(config.interestRandRange, null);
+    });
 });
