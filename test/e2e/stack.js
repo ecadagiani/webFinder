@@ -4,6 +4,7 @@ const { before, after, afterEach } = require('node:test');
 const path = require('node:path');
 const { promisify } = require('node:util');
 
+const composeDownArgs = require('./composeDownArgs');
 const baseConfig = require('./config.json');
 
 const DEADLINE = 90000;
@@ -52,13 +53,7 @@ class Stack {
             console.log(
                 `--- logs of webFinder in ${this.project}\n${await this.getLogs()}--- end of the logs`,
             );
-        await this.compose(
-            'down',
-            '--volumes',
-            '--rmi',
-            'local',
-            '--timeout=0',
-        );
+        await this.compose(...composeDownArgs);
     }
 
     /**

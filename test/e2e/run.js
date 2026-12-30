@@ -3,13 +3,14 @@ const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const path = require('node:path');
 
+const composeDownArgs = require('./composeDownArgs');
+
 const MAX_STACKS = 4;
 const TEST_TIMEOUT = 240000;
+const CLEANING_COMMAND_TIMEOUT = 60000;
 
 const prefix = `webfinder-e2e-${process.pid}`;
 const env = { ...process.env, E2E_PREFIX: prefix, E2E_IMAGE: prefix };
-const docker = (...args) =>
-    execFileSync('docker', args, { encoding: 'utf8', env }).trim();
 const composeFile = path.join(__dirname, 'compose.yml');
 
 let current = null;
@@ -34,7 +35,7 @@ async function run(command, ...args) {
     return code ?? 1;
 }
 
-['SIGINT', 'SIGTERM'].forEach((signal) =>
+['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((signal) =>
     process.on(signal, () => {
         isInterrupted = true;
         if (current) killGroup(current, 'SIGKILL');
@@ -42,11 +43,11 @@ async function run(command, ...args) {
 );
 
 async function runTests() {
-    const buildCode = await run(
-        'docker',
-        ...['compose', '--project-name', `${prefix}-build`],
-        ...['--file', composeFile, 'build', 'web_finder'],
-    );
+    const compose = [
+        ...['docker', 'compose', '--project-name', `${prefix}-build`],
+        ...['--file', composeFile],
+    ];
+    const buildCode = await run(...compose, 'build', 'web_finder');
     if (buildCode !== 0) return buildCode;
     return run(
         process.execPath,
@@ -56,25 +57,47 @@ async function runTests() {
     );
 }
 
+function cleanWithDocker(...args) {
+    return execFileSync('docker', args, {
+        encoding: 'utf8',
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: CLEANING_COMMAND_TIMEOUT,
+        // out of the process group of the terminal: another Ctrl-C must not stop the cleaning
+        detached: true,
+    }).trim();
+}
+
 /**
- * The scenarios remove their own stack: this is for the ones that could not
+ * The scenarios remove their own stack: this is for the ones that could not, and for the image.
+ * Synchronous, and each step runs even when another one fails.
+ * @return {boolean} false when something may remain
  */
 function clean() {
+    let isClean = true;
+    const attempt = (...args) => {
+        try {
+            return cleanWithDocker(...args);
+        } catch (err) {
+            console.error(err.message);
+            isClean = false;
+            return '';
+        }
+    };
+
     const label = '{{.Label "com.docker.compose.project"}}';
     const filter = ['--filter', `name=${prefix}-`, '--format', label];
     const projects = new Set(
         [
-            docker('ps', '--all', ...filter),
-            docker('network', 'ls', ...filter),
+            attempt('ps', '--all', ...filter),
+            attempt('network', 'ls', ...filter),
         ].flatMap((names) => names.split('\n').filter(Boolean)),
     );
     projects.forEach((project) =>
-        docker(
-            ...['compose', '--project-name', project],
-            ...['down', '--volumes', '--rmi', 'local', '--timeout=0'],
-        ),
+        attempt('compose', '--project-name', project, ...composeDownArgs),
     );
-    if (docker('images', '--quiet', prefix)) docker('rmi', prefix);
+    if (attempt('images', '--quiet', prefix)) attempt('rmi', prefix);
+    return isClean;
 }
 
 runTests()
@@ -82,12 +105,4 @@ runTests()
         console.error(err.message);
         return 1;
     })
-    .then((code) => {
-        try {
-            clean();
-        } catch (err) {
-            console.error(err.message);
-            process.exit(1);
-        }
-        process.exit(code);
-    });
+    .then((code) => process.exit(clean() ? code : 1));

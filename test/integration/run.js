@@ -9,7 +9,7 @@ const docker = (...args) =>
 
 let tests = null;
 let isInterrupted = false;
-['SIGINT', 'SIGTERM'].forEach((signal) =>
+['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((signal) =>
     process.on(signal, () => {
         isInterrupted = true;
         tests?.kill();
