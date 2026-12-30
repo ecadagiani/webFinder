@@ -11,7 +11,7 @@ const { wait, getDomain, normalizeUrl } = require('../lib/tools');
 const DUPLICATE_KEY = 11000;
 
 const HOUR = 60 * 60 * 1000;
-const RETRY_DELAY = HOUR;
+const FIRST_RETRY_DELAY = HOUR;
 const DOMAIN_PENALTY_DURATION = HOUR;
 const SEARCH_LIFETIME = 15 * 24 * HOUR;
 
@@ -74,6 +74,18 @@ function getRankingStages({ _id, fetchInterest, domain }, minScore) {
         { $sort: { score: -1 } },
         { $limit: 1 },
     ];
+}
+
+/**
+ * Date of the next try of a page that has just failed.
+ * The delay grows, so that an outage of a night does not use up the tries of a healthy page.
+ * @return {Date|null} null when the page is given up
+ */
+function getRetryDate({ url, nbTries }) {
+    // no limit of tries: an outage must not end the searches for good
+    if (isSearchUrl(url)) return new Date(Date.now() + FIRST_RETRY_DELAY);
+    if (nbTries >= maxTries) return null;
+    return new Date(Date.now() + FIRST_RETRY_DELAY * 4 ** (nbTries - 1));
 }
 
 /**
@@ -302,8 +314,7 @@ class MongoManager {
      * @return {Promise<Date|null>} date of the next try
      */
     async saveFailedPage(page, errorMessage) {
-        const isGivenUp = page.nbTries >= maxTries && !isSearchUrl(page.url);
-        const retryDate = isGivenUp ? null : new Date(Date.now() + RETRY_DELAY);
+        const retryDate = getRetryDate(page);
         await this.__saveOutcome(page, {
             fetched: false,
             fetchDate: null,
@@ -369,7 +380,9 @@ class MongoManager {
                                             { $gt: ['$retryDate', null] },
                                         ],
                                     },
-                                    new Date(claimedAt.getTime() + RETRY_DELAY),
+                                    new Date(
+                                        claimedAt.getTime() + FIRST_RETRY_DELAY,
+                                    ),
                                     null,
                                 ],
                             },

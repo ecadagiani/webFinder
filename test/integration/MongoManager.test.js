@@ -758,6 +758,26 @@ describe('MongoManager', () => {
             assert.ok(retryDate <= later(60 * MINUTE));
         });
 
+        it('should wait longer after each failure', async () => {
+            await manager.insertPage({ url });
+
+            const second = await manager.saveFailedPage(
+                { url, nbTries: 2 },
+                '',
+            );
+            const third = await manager.saveFailedPage({ url, nbTries: 3 }, '');
+            const fourth = await manager.saveFailedPage(
+                { url, nbTries: 4 },
+                '',
+            );
+
+            assert.ok(second > later(3.9 * HOUR) && second <= later(4 * HOUR));
+            assert.ok(third > later(15.9 * HOUR) && third <= later(16 * HOUR));
+            assert.ok(
+                fourth > later(63.9 * HOUR) && fourth <= later(64 * HOUR),
+            );
+        });
+
         it('should not claim a failed page before its next try', async () => {
             await manager.insertPage({ url });
             await pages.updateOne(
@@ -1016,6 +1036,16 @@ describe('MongoManager', () => {
             const page = await manager.claimSearchPage(url);
 
             assert.equal(page.url, url);
+        });
+
+        it('should wait one hour after each failure of a search', async () => {
+            const retryDate = await manager.saveFailedPage(
+                { url, nbTries: 4 },
+                'refused',
+            );
+
+            assert.ok(retryDate > later(59 * MINUTE));
+            assert.ok(retryDate <= later(60 * MINUTE));
         });
 
         it('should refuse a search that stopped its crawler 5 times', async () => {
