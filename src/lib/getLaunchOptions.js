@@ -14,6 +14,8 @@ function getLaunchOptions({ browserLanguage, browserOptions }, env) {
         handleSIGINT: false,
         handleSIGTERM: false,
         handleSIGHUP: false,
+        // Chromium would keep every attachment linked by a page on the disk
+        downloadBehavior: { policy: 'deny' },
         ...browserOptions,
         args: [`--lang=${browserLanguage}`, ...(browserOptions.args ?? [])],
         executablePath: getExecutablePath(browserOptions, env),

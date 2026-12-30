@@ -16,7 +16,7 @@ describe('getLaunchOptions', () => {
         assert.deepEqual(args, ['--lang=fr-FR', '--no-sandbox']);
     });
 
-    it('should use a pipe and leave the signals to the crawler', () => {
+    it('should use a pipe, leave the signals to the crawler and refuse downloads', () => {
         const options = getLaunchOptions(
             { browserLanguage: 'en-US', browserOptions: { headless: true } },
             { PUPPETEER_EXECUTABLE_PATH: '/env/chrome' },
@@ -27,6 +27,7 @@ describe('getLaunchOptions', () => {
             handleSIGINT: false,
             handleSIGTERM: false,
             handleSIGHUP: false,
+            downloadBehavior: { policy: 'deny' },
             headless: true,
             args: ['--lang=en-US'],
             executablePath: '/env/chrome',
