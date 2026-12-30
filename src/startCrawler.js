@@ -11,7 +11,11 @@ async function startCrawler() {
     const crawler = new Crawler(config, id);
     await crawler.init();
     await crawler.start();
-    return crawler;
 }
 
-const crawler = startCrawler();
+// the manager is dead: without it, nothing would stop this crawler
+process.on('disconnect', () => process.exit());
+// listening to 'disconnect' keeps the process alive, but a stopped crawler must be able to exit
+process.channel?.unref();
+
+startCrawler();

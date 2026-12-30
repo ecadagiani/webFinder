@@ -1,6 +1,5 @@
 const puppeteer = require('puppeteer-core');
 const { get } = require('lodash');
-const axios = require('axios');
 
 const defaultConfig = require('../constants/defaultConfig');
 const {
@@ -237,13 +236,13 @@ class Crawler {
     async __setStatus(status) {
         this.__status = status;
         this.log(status);
-        await this.__informManager();
+        this.__informManager();
     }
 
     async __setUrl(url) {
         this.__url = url;
         this.log(url);
-        await this.__informManager();
+        this.__informManager();
     }
 
     async __runPlugins(pluginMethod, ...params) {
@@ -259,13 +258,21 @@ class Crawler {
         });
     }
 
-    async __informManager() {
-        await axios.post(
-            `http://localhost:${this.config.managerServerPort}/crawlerUpdate`,
+    /**
+     * Send the status to the manager. Does nothing when the crawler was not forked by a manager.
+     */
+    __informManager() {
+        if (!process.send || !process.connected) return;
+        process.send(
             {
+                type: 'crawlerUpdate',
                 id: this.id,
                 status: this.status,
                 url: this.__url,
+            },
+            (err) => {
+                // without this callback, a failed send would crash the crawler
+                if (err) this.logDebug('manager is not informed:', err.message);
             },
         );
     }

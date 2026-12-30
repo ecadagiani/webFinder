@@ -1,6 +1,3 @@
-const express = require('express');
-const bodyParser = require('body-parser');
-const cors = require('cors');
 const { findIndex } = require('lodash');
 const childProcess = require('child_process');
 
@@ -18,7 +15,6 @@ const MongoManager = require('./mongo/MongoManager');
 class Manager {
     constructor() {
         this.config = initConfig(config, defaultConfig);
-        this.app = null;
         this.crawlerProcess = [];
         this.mongoManager = null;
         this.__interval = null;
@@ -29,14 +25,6 @@ class Manager {
         this.log('initialising');
         this.mongoManager = new MongoManager(this.config, 'Manager');
         await this.mongoManager.init();
-
-        this.app = express();
-        this.app.use(bodyParser.urlencoded({ extended: true }));
-        this.app.use(bodyParser.json());
-        this.app.use(bodyParser.text());
-        this.app.use(cors({ origin: '*' }));
-
-        this.__initRemote();
 
         this.__plugins = loadPlugins(
             managerPluginsFolderPath,
@@ -52,11 +40,6 @@ class Manager {
     }
 
     async start() {
-        this.app.listen(this.config.managerServerPort, () => {
-            this.log(
-                `server listening on port ${this.config.managerServerPort}`,
-            );
-        });
         this.__interval = setInterval(() => {
             this.crawlerProcess.forEach(
                 ({ process, id, lastUpdate, status }) => {
@@ -73,18 +56,6 @@ class Manager {
         await this.__runPlugins('onStart');
     }
 
-    __initRemote() {
-        this.app.get('/', (req, res) => {
-            res.send('Hello World!');
-        });
-
-        this.app.post('/crawlerUpdate', (req, res) => {
-            const { id, url, status } = req.body;
-            this.__updateCrawlerProcess({ id, status, url });
-            res.send(true);
-        });
-    }
-
     async __startCrawler(id) {
         this.log(`start crawler ${id}`);
         const process = childProcess.fork('./src/startCrawler.js', [id]);
@@ -97,6 +68,16 @@ class Manager {
             this.log(`crawler ${id} exit`);
             await wait(this.config.crawlerProcessExitWait);
             if (this.config.loop) this.__startCrawler(id);
+        });
+
+        process.on('message', (message) => {
+            // plugins, or node in watch mode, can send other messages
+            if (message?.type !== 'crawlerUpdate') return;
+            this.__updateCrawlerProcess({
+                id: message.id,
+                status: message.status,
+                url: message.url,
+            });
         });
 
         await this.__runPlugins('onStartCrawler', id, process);
