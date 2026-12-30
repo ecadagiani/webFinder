@@ -31,6 +31,20 @@ function getRndInteger(min, max) {
 }
 
 /**
+ * @return {string|undefined} in lower case. A version such as /docs/3.12 is not an extension.
+ */
+function getExtension(pathname) {
+    return /\.(?!\d+$)([a-z0-9]{1,10})$/i.exec(pathname)?.[1].toLowerCase();
+}
+
+/**
+ * Tells whether the browser would stay in the same document to go from a url to the other
+ */
+function isSameDocument(url, otherUrl) {
+    return url.split('#')[0] === otherUrl.split('#')[0];
+}
+
+/**
  * @param {string} url
  * @return {{uriScheme, extension, pathname, hostname, port}|null} null if the url is invalid
  */
@@ -45,7 +59,7 @@ function getUrlParts(url) {
     const { protocol, hostname, pathname, port } = parsedUrl;
     return {
         uriScheme: /[\w-]+/.exec(protocol)?.[0],
-        extension: /\.(\w+$)/.exec(pathname)?.[1],
+        extension: getExtension(pathname),
         pathname,
         hostname,
         port,
@@ -93,6 +107,7 @@ module.exports = {
     getRndInteger,
     getUrlParts,
     getDomain,
+    isSameDocument,
     normalizeUrl,
     getStartUrl,
     getExecutablePath,

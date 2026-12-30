@@ -11,6 +11,7 @@ const { loadPlugins, runPlugin } = require('../lib/toolsPlugins');
 const { getLaunchOptions } = require('../lib/getLaunchOptions');
 const { wait, withTimeout, getStartUrl } = require('../lib/tools');
 const { initConfig } = require('../lib/initConfig');
+const { closePopup, closeDialog } = require('./popups');
 
 const {
     error,
@@ -94,10 +95,14 @@ class Crawler {
         this.browser = await puppeteer.launch(
             getLaunchOptions(this.config, process.env),
         );
+        // the windows opened by a page would run their scripts for ever, and could control the next pages
+        this.browser.on('targetcreated', closePopup);
     }
 
     async initPage() {
         this.page = await this.browser.newPage();
+        // a dialog blocks its page until it is closed
+        this.page.on('dialog', closeDialog);
     }
 
     async closeBrowser() {

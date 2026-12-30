@@ -5,6 +5,8 @@ const Crawler = require('../../src/Crawler/Crawler');
 const {
     selectLinks,
     getRefusedRedirection,
+    getRefusedPrivateHosts,
+    isSearchWithoutResult,
     mergeMatches,
     shouldRestartBrowser,
 } = require('../../src/Crawler/CrawlerFetchPage');
@@ -82,6 +84,8 @@ describe('shouldRestartBrowser', () => {
 describe('selectLinks', () => {
     const buildConfig = (fields) => ({
         domainWhitelist: [],
+        crawlPrivateHosts: false,
+        start: 'https://a.com/',
         crawlInvisibleLink: false,
         authorizedLinksExtensions: ['html'],
         maxUrlLength: 800,
@@ -146,6 +150,30 @@ describe('selectLinks', () => {
         ]);
     });
 
+    it('should drop a link to a private host', () => {
+        const links = selectLinks(
+            [{ href: 'http://192.168.1.1/reboot', texts: ['private'] }],
+            buildConfig(),
+        );
+
+        assert.deepEqual(links, []);
+    });
+
+    it('should compare the extensions without case', () => {
+        const links = selectLinks(
+            [{ href: 'https://a.com/INDEX.HTM', texts: ['index'] }],
+            buildConfig({ authorizedLinksExtensions: ['Htm'] }),
+        );
+
+        assert.deepEqual(links, [
+            {
+                href: 'https://a.com/INDEX.HTM',
+                domain: 'a.com',
+                texts: ['index'],
+            },
+        ]);
+    });
+
     it('should drop an invalid link', () => {
         const links = selectLinks(
             [{ href: 'https://', texts: ['invalid'] }],
@@ -161,7 +189,7 @@ describe('getRefusedRedirection', () => {
         const host = getRefusedRedirection(
             'https://a.com/moved',
             'https://www.b.com/page',
-            { domainWhitelist: ['b.com'] },
+            { domainWhitelist: ['b.com'], start: 'https://a.com/' },
         );
 
         assert.equal(host, 'www.b.com');
@@ -171,7 +199,7 @@ describe('getRefusedRedirection', () => {
         const host = getRefusedRedirection(
             'https://a.com/moved',
             'https://c.com/page',
-            { domainWhitelist: ['b.com'] },
+            { domainWhitelist: ['b.com'], start: 'https://a.com/' },
         );
 
         assert.equal(host, null);
@@ -181,10 +209,69 @@ describe('getRefusedRedirection', () => {
         const host = getRefusedRedirection(
             'https://b.com/',
             'https://www.b.com/',
-            { domainWhitelist: ['b.com'] },
+            { domainWhitelist: ['b.com'], start: 'https://a.com/' },
         );
 
         assert.equal(host, null);
+    });
+});
+
+describe('getRefusedPrivateHosts', () => {
+    it('should name each private host once', () => {
+        const hosts = getRefusedPrivateHosts(
+            [
+                { href: 'http://mongo:27017/' },
+                { href: 'http://mongo/' },
+                { href: 'https://b.com/' },
+                { href: 'mailto:me@b.com' },
+                { href: {} },
+            ],
+            { crawlPrivateHosts: false, start: 'https://a.com/' },
+        );
+
+        assert.deepEqual(hosts, ['mongo']);
+    });
+});
+
+describe('isSearchWithoutResult', () => {
+    const url = 'https://duckduckgo.com/lite?q=foo';
+
+    it('should accept a search that only links to the search engine', () => {
+        const result = isSearchWithoutResult(url, [
+            {
+                href: 'https://duckduckgo.com/about',
+                domain: 'duckduckgo.com',
+            },
+            {
+                href: 'https://help.duckduckgo.com/',
+                domain: 'help.duckduckgo.com',
+            },
+        ]);
+
+        assert.equal(result, true);
+    });
+
+    it('should refuse a search with a result', () => {
+        const result = isSearchWithoutResult(url, [
+            { href: 'https://a.com/', domain: 'a.com' },
+        ]);
+
+        assert.equal(result, false);
+    });
+
+    it('should refuse a search whose results go through the search engine', () => {
+        const result = isSearchWithoutResult(url, [
+            {
+                href: 'https://duckduckgo.com/l/?uddg=https%3A%2F%2Fa.com%2F',
+                domain: 'duckduckgo.com',
+            },
+        ]);
+
+        assert.equal(result, false);
+    });
+
+    it('should refuse any other page without links', () => {
+        assert.equal(isSearchWithoutResult('https://a.com/', []), false);
     });
 });
 
@@ -208,7 +295,10 @@ describe('Crawler.fetchPage', () => {
     });
 
     it('should skip a page redirected to an excluded host', async (t) => {
-        const crawler = new Crawler({ domainWhitelist: ['b.com'] }, 1);
+        const crawler = new Crawler(
+            { domainWhitelist: ['b.com'], start: 'https://a.com/' },
+            1,
+        );
         crawler.log = t.mock.fn();
         crawler.page = { goto: t.mock.fn(), url: () => 'https://b.com/' };
         crawler._fetchPageData = t.mock.fn();
@@ -225,10 +315,48 @@ describe('Crawler.fetchPage', () => {
     });
 });
 
+describe('Crawler.fetchPage on an error without content', () => {
+    it('should store the page without reading the page of Chromium', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.page = {
+            goto: () => ({ status: () => 404 }),
+            url: () => 'chrome-error://chromewebdata/',
+            waitForSelector: t.mock.fn(),
+        };
+        crawler._fetchPageData = t.mock.fn();
+        crawler.mongoManager = { saveCrawledPage: t.mock.fn() };
+
+        await crawler.fetchPage({ url: 'https://a.com/' });
+
+        assert.equal(crawler._fetchPageData.mock.callCount(), 0);
+        assert.deepEqual(
+            crawler.mongoManager.saveCrawledPage.mock.calls[0].arguments,
+            [
+                { url: 'https://a.com/' },
+                { match: false, matchTags: [], language: '', links: [] },
+            ],
+        );
+    });
+});
+
 describe('Crawler.__navigate', () => {
+    it('should leave the page first when only the route changes', async (t) => {
+        const crawler = new Crawler({}, 1);
+        const goto = t.mock.fn(() => null);
+        crawler.page = { goto, url: () => 'https://a.com/#/one' };
+
+        await crawler.__navigate('https://a.com/#/two');
+
+        assert.deepEqual(
+            goto.mock.calls.map((call) => call.arguments[0]),
+            ['about:blank', 'https://a.com/#/two'],
+        );
+    });
+
     it('should mark an error of the navigation', async (t) => {
         const crawler = new Crawler({}, 1);
         crawler.page = {
+            url: () => 'about:blank',
             goto: t.mock.fn(() => Promise.reject(new Error('timeout'))),
         };
 
@@ -240,7 +368,10 @@ describe('Crawler.__navigate', () => {
 
     it('should refuse a page answered with a temporary error', async (t) => {
         const crawler = new Crawler({}, 1);
-        crawler.page = { goto: t.mock.fn(() => ({ status: () => 503 })) };
+        crawler.page = {
+            url: () => 'about:blank',
+            goto: t.mock.fn(() => ({ status: () => 503 })),
+        };
 
         await assert.rejects(crawler.__navigate('https://a.com/'), {
             message: 'HTTP status 503',
@@ -251,7 +382,10 @@ describe('Crawler.__navigate', () => {
 
     it('should accept a missing page', async (t) => {
         const crawler = new Crawler({}, 1);
-        crawler.page = { goto: t.mock.fn(() => ({ status: () => 404 })) };
+        crawler.page = {
+            url: () => 'about:blank',
+            goto: t.mock.fn(() => ({ status: () => 404 })),
+        };
 
         await assert.doesNotReject(crawler.__navigate('https://a.com/'));
     });
@@ -299,6 +433,7 @@ describe('Crawler.__tryToFetchPage', () => {
         crawler.logError = t.mock.fn();
         crawler.browser = { connected: true };
         crawler.page = {
+            url: () => 'about:blank',
             goto: t.mock.fn(() =>
                 Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED')),
             ),
@@ -361,6 +496,7 @@ describe('Crawler.__tryToFetchPage', () => {
         crawler.log = t.mock.fn();
         crawler.browser = { connected: true };
         crawler.page = {
+            url: () => 'about:blank',
             goto: () => Promise.reject(new Error('net::ERR_ABORTED')),
         };
         crawler.mongoManager = { saveSkippedPage: t.mock.fn() };

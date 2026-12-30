@@ -81,3 +81,33 @@ describe('Crawler.__setUrl', () => {
         );
     });
 });
+
+describe('Crawler.closeBrowser', () => {
+    it('should kill a browser that cannot be closed', async (t) => {
+        const kill = t.mock.fn();
+        const crawler = new Crawler({}, 1);
+        crawler.logError = t.mock.fn();
+        crawler.browser = {
+            close: () => Promise.reject(new Error('no answer')),
+            process: () => ({ kill }),
+        };
+
+        await crawler.closeBrowser();
+
+        assert.deepEqual(kill.mock.calls[0].arguments, ['SIGKILL']);
+    });
+});
+
+describe('Crawler.stop', () => {
+    it('should tell MongoDB that the crawler has failed', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
+        crawler.mongoManager = { close: t.mock.fn() };
+
+        await crawler.stop({ hasFailed: true });
+
+        assert.deepEqual(crawler.mongoManager.close.mock.calls[0].arguments, [
+            { hasFailed: true },
+        ]);
+    });
+});

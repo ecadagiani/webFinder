@@ -1,14 +1,23 @@
 const { chain, compact, get, uniq, head } = require('lodash');
 
-const { searchEngineDomain } = require('../constants/crawlerconstants');
+const {
+    searchEngineDomain,
+    searchEngineUrl,
+} = require('../constants/crawlerconstants');
 const { calculInterestScore } = require('./calculInterest');
 const { getFailureOutcome, isTemporaryStatus } = require('./getFailureOutcome');
 const { getErrorText } = require('../lib/getErrorText');
-const { getHostsPattern } = require('../lib/hosts');
-const { wait, getUrlParts, getDomain, normalizeUrl } = require('../lib/tools');
+const { getHostFilter, getHostsPattern } = require('../lib/hosts');
+const {
+    wait,
+    getUrlParts,
+    getDomain,
+    isSameDocument,
+    normalizeUrl,
+} = require('../lib/tools');
 
-async function fetchLinks(page, config) {
-    const links = await page.evaluate(() => {
+async function readLinks(page) {
+    return page.evaluate(() => {
         // get href and texts
         const anchors = document.querySelectorAll('a');
         return Array.from(anchors)
@@ -16,10 +25,11 @@ async function fetchLinks(page, config) {
             .map((anchor) => ({
                 href: anchor.href,
                 texts: [anchor.textContent],
-                invisible: anchor.offsetParent === null,
+                invisible: !anchor.checkVisibility({
+                    visibilityProperty: true,
+                }),
             }));
     });
-    return selectLinks(links, config);
 }
 
 /**
@@ -28,17 +38,17 @@ async function fetchLinks(page, config) {
  * @param {Object} config
  * @return {Array<{href: string, domain: string, texts: Array<string>}>}
  */
-function selectLinks(
-    links,
-    {
-        domainWhitelist,
+function selectLinks(links, config) {
+    const {
         crawlInvisibleLink,
         authorizedLinksExtensions,
         maxUrlLength,
         authorizedURIScheme,
-    },
-) {
-    const excludedHosts = getHostsPattern(domainWhitelist);
+    } = config;
+    const isHostAccepted = getHostFilter(config);
+    const extensions = authorizedLinksExtensions.map((extension) =>
+        extension.toLowerCase(),
+    );
     return chain(links)
         .map((link) => {
             // add url parts for next step
@@ -54,10 +64,9 @@ function selectLinks(
 
                 if (href.length > maxUrlLength) return false;
                 if (!crawlInvisibleLink && invisible) return false;
-                if (excludedHosts.test(hostname)) return false;
+                if (!isHostAccepted(hostname)) return false;
                 if (!authorizedURIScheme.includes(uriScheme)) return false;
-                if (extension && !authorizedLinksExtensions.includes(extension))
-                    return false;
+                if (extension && !extensions.includes(extension)) return false;
 
                 return true;
             },
@@ -84,11 +93,25 @@ function selectLinks(
  * A url of start or of a plugin is not filtered: its own host stays accepted.
  * @return {string|null} the refused host
  */
-function getRefusedRedirection(requestedUrl, finalUrl, { domainWhitelist }) {
-    const excludedHosts = getHostsPattern(domainWhitelist);
+function getRefusedRedirection(requestedUrl, finalUrl, config) {
+    const isHostAccepted = getHostFilter(config);
     const finalHost = getDomain(finalUrl);
-    if (excludedHosts.test(getDomain(requestedUrl))) return null;
-    return excludedHosts.test(finalHost) ? finalHost : null;
+    if (!isHostAccepted(getDomain(requestedUrl))) return null;
+    return isHostAccepted(finalHost) ? null : finalHost;
+}
+
+/**
+ * Private hosts linked by a page, for the logs: the option that refuses them is not obvious to the user
+ */
+function getRefusedPrivateHosts(links, { crawlPrivateHosts, start }) {
+    const isHostAccepted = getHostFilter({
+        domainWhitelist: [],
+        crawlPrivateHosts,
+        start,
+    });
+    return uniq(compact(links.map(({ href }) => getDomain(href)))).filter(
+        (host) => !isHostAccepted(host),
+    );
 }
 
 async function checkSearchSelectors(page, { searchSelectors }) {
@@ -127,6 +150,21 @@ function mergeMatches(selectorsMatch, pluginMatchs) {
 }
 
 /**
+ * @param {string} url - the crawled page
+ * @param {Array<{href: string, domain: string}>} links - its selected links
+ */
+function isSearchWithoutResult(url, links) {
+    if (!url.startsWith(searchEngineUrl.split('?')[0])) return false;
+    const searchEngineHosts = getHostsPattern([searchEngineDomain]);
+    return !links.some(
+        ({ href, domain }) =>
+            !searchEngineHosts.test(domain) ||
+            // a result can go through a redirection of the search engine
+            new URL(href).searchParams.has('uddg'),
+    );
+}
+
+/**
  * After an error, a new page is enough while the browser answers.
  * The browser is always restarted before the last attempt.
  */
@@ -154,13 +192,21 @@ async function _fetchPageData(url) {
         );
     };
 
-    return {
-        // match,
-        // matchTags,
-        ...(await getMatch()),
-        language: await getPageLanguage(this.page, url, this.config),
-        links: await fetchLinks(this.page, this.config),
-    };
+    const match = await getMatch();
+    const language = await getPageLanguage(this.page, url, this.config);
+    const allLinks = await readLinks(this.page);
+
+    const privateHosts = getRefusedPrivateHosts(allLinks, this.config);
+    if (privateHosts.length > 0)
+        this.log(
+            `links to private hosts refused (option crawlPrivateHosts): ${privateHosts.slice(0, 5).join(', ')}`,
+        );
+    const links = selectLinks(allLinks, this.config);
+    if (isSearchWithoutResult(url, links))
+        this.logError(
+            `no result in the search page: the search engine probably asks for a CAPTCHA - ${url}`,
+        );
+    return { ...match, language, links };
 }
 
 async function __tryToFetchPage(page, errorCount = 0) {
@@ -227,6 +273,9 @@ async function __recoverBrowser(errorCount) {
 async function __navigate(url) {
     let response;
     try {
+        // otherwise the browser does not load the page, and the content of the previous route may still be there
+        if (isSameDocument(this.page.url(), url))
+            await this.page.goto('about:blank');
         response = await this.page.goto(url, {
             waitUntil: ['load', 'domcontentloaded'],
             timeout: this.config.waitForPageLoadTimeout,
@@ -250,11 +299,11 @@ async function fetchPage(page) {
     this.logTime('time to navigate');
     await this.__navigate(page.url);
 
-    const refusedHost = getRefusedRedirection(
-        page.url,
-        this.page.url(),
-        this.config,
-    );
+    // Chromium shows its own page in place of an error without content
+    const isBrowserPage = this.page.url().startsWith('chrome-error:');
+    const refusedHost =
+        !isBrowserPage &&
+        getRefusedRedirection(page.url, this.page.url(), this.config);
     if (refusedHost) {
         this.log(`page skipped: redirected to ${refusedHost} - ${page.url}`);
         await this.mongoManager.saveSkippedPage(page);
@@ -263,7 +312,7 @@ async function fetchPage(page) {
 
     if (this.config.waitForBodyAppear) {
         await Promise.all([
-            this.page.waitForSelector('body', {
+            this.page.waitForSelector('body, frameset, svg', {
                 timeout: this.config.timeoutForBodyAppear,
             }),
             // minimum, for the content added by the scripts of the page
@@ -274,7 +323,9 @@ async function fetchPage(page) {
 
     // fetch DOM data
     this.logTime('time to fetch page data');
-    const pageData = await this._fetchPageData(page.url);
+    const pageData = isBrowserPage
+        ? { match: false, matchTags: [], language: '', links: [] }
+        : await this._fetchPageData(page.url);
     this.logTimeEnd('time to fetch page data');
 
     // calculate links score
@@ -319,6 +370,8 @@ module.exports = {
     _fetchPageData,
     selectLinks,
     getRefusedRedirection,
+    getRefusedPrivateHosts,
+    isSearchWithoutResult,
     mergeMatches,
     shouldRestartBrowser,
 };
