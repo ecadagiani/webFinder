@@ -1,5 +1,5 @@
-const { get, template, find } = require('lodash');
-const { getRndInteger, drawWithoutDuplicate } = require('../lib/tools');
+const { get, template, find, sampleSize } = require('lodash');
+const { getRndInteger } = require('../lib/tools');
 const {
     searchEngineUrl,
     crawlerStatusType,
@@ -114,7 +114,7 @@ function __getRandomSearchEngineUrl() {
             : maxCombinationSearchTags,
     );
 
-    const resTags = drawWithoutDuplicate(searchTags, nbTagsToDraw);
+    const resTags = sampleSize(searchTags, nbTagsToDraw);
     const offset =
         getRndInteger(0, Math.round(offsetMaxSearchEngine / 10)) * 10;
     let url = null;

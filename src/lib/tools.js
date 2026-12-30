@@ -13,23 +13,6 @@ function getRndInteger(min, max) {
 }
 
 /**
- * Draw random values, without drawing the same one twice
- * @param {Array} values
- * @param {number} numberOfDraw
- * @return {Array} its length is numberOfDraw, or values.length if there are fewer values
- */
-function drawWithoutDuplicate(values, numberOfDraw) {
-    const res = [];
-    const arrayToDraw = Array.from(values);
-    for (let i = 0; i < numberOfDraw && arrayToDraw.length > 0; i++) {
-        const index = getRndInteger(0, arrayToDraw.length - 1);
-        res[i] = arrayToDraw[index];
-        arrayToDraw.splice(index, 1);
-    }
-    return res;
-}
-
-/**
  * @param {string} url
  * @return {{uriScheme, extension, domain, pathname, hostname, port}|null} null if the url is invalid
  */
@@ -69,7 +52,6 @@ function getExecutablePath(browserOptions, env) {
 module.exports = {
     wait,
     getRndInteger,
-    drawWithoutDuplicate,
     getUrlParts,
     getDomain,
     getExecutablePath,

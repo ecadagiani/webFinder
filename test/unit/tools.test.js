@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const {
     wait,
     getRndInteger,
-    drawWithoutDuplicate,
     getUrlParts,
     getDomain,
     getExecutablePath,
@@ -43,28 +42,6 @@ describe('getRndInteger', () => {
         t.mock.method(Math, 'random', () => 0.999);
 
         assert.equal(getRndInteger(3, 7), 7);
-    });
-});
-
-describe('drawWithoutDuplicate', () => {
-    it('should draw the requested number of values', (t) => {
-        t.mock.method(Math, 'random', () => 0);
-
-        assert.deepEqual(drawWithoutDuplicate(['a', 'b', 'c'], 2), ['a', 'b']);
-    });
-
-    it('should draw each value once when more values are requested', () => {
-        const res = drawWithoutDuplicate(['a', 'b', 'c'], 10);
-
-        assert.deepEqual(res.sort(), ['a', 'b', 'c']);
-    });
-
-    it('should not change the given array', () => {
-        const values = ['a', 'b', 'c'];
-
-        drawWithoutDuplicate(values, 2);
-
-        assert.deepEqual(values, ['a', 'b', 'c']);
     });
 });
 
