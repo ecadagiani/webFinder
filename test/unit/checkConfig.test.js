@@ -248,6 +248,12 @@ describe('checkConfig', () => {
         });
     });
 
+    it('should complete an interestRandRange with the default one', () => {
+        assert.doesNotThrow(() =>
+            checkConfig({ interestRandRange: { max: 50 } }),
+        );
+    });
+
     it('should accept an interestRandRange of null', () => {
         assert.doesNotThrow(() => checkConfig({ interestRandRange: null }));
     });

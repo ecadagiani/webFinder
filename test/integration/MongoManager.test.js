@@ -1048,6 +1048,15 @@ describe('MongoManager', () => {
             assert.ok(retryDate <= later(60 * MINUTE));
         });
 
+        it('should give no next try to a search that stops its crawler 5 times', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne({ url }, { $set: { nbTries: 4 } });
+
+            await manager.claimSearchPage(url);
+
+            assert.equal((await manager.getPage(url)).retryDate, null);
+        });
+
         it('should refuse a search that stopped its crawler 5 times', async () => {
             await manager.insertPage({ url });
             await pages.updateOne({ url }, { $set: { nbTries: 5 } });

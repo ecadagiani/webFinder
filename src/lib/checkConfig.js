@@ -14,7 +14,6 @@ const duration = ['a number of milliseconds', isDuration];
 const timeLimit = ['a number of milliseconds above 0', isTimeLimit];
 
 const isRandRange = (value) => {
-    if (value === null) return true;
     if (typeof value !== 'object') return false;
     const { min, max } = { ...defaultConfig.interestRandRange, ...value };
     return Number.isFinite(min) && Number.isFinite(max) && min <= max;
