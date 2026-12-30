@@ -7,7 +7,7 @@ const {
 } = require('../constants/crawlerconstants');
 
 const MongoManager = require('../mongo/MongoManager');
-const { loadPlugins, runPlugin } = require('../lib/toolsPlugins');
+const { loadPlugins, runOwnerPlugins } = require('../lib/toolsPlugins');
 const { getLaunchOptions } = require('../lib/getLaunchOptions');
 const { wait, withTimeout, getStartUrl } = require('../lib/tools');
 const { initConfig } = require('../lib/initConfig');
@@ -225,16 +225,7 @@ class Crawler {
     }
 
     async __runPlugins(pluginMethod, ...params) {
-        return runPlugin({
-            plugins: this.__plugins,
-            timeout: this.config.pluginTimeout,
-            pluginMethod,
-            params,
-            handleError: (e) => {
-                if (this.config.showPluginTimeoutError)
-                    this.logError('Plugin error:', e.message);
-            },
-        });
+        return runOwnerPlugins(this, pluginMethod, params);
     }
 
     /**

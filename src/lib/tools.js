@@ -2,16 +2,19 @@ function wait(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// its own code: puppeteer also names its errors TimeoutError
+const OPERATION_TIMEOUT = 'OPERATION_TIMEOUT';
+
 /**
- * Settle like the promise, or reject once the timeout is over
+ * Settle like the promise, or reject once the timeout is over, with the code OPERATION_TIMEOUT
  */
 async function withTimeout(promise, timeout) {
     let timer;
     const timeoutPromise = new Promise((resolve, reject) => {
-        timer = setTimeout(
-            () => reject(new Error(`operation timed out after ${timeout} ms`)),
-            timeout,
-        );
+        timer = setTimeout(() => {
+            const err = new Error(`operation timed out after ${timeout} ms`);
+            reject(Object.assign(err, { code: OPERATION_TIMEOUT }));
+        }, timeout);
     });
     try {
         return await Promise.race([promise, timeoutPromise]);
@@ -102,6 +105,7 @@ function getExecutablePath(browserOptions, env) {
 }
 
 module.exports = {
+    OPERATION_TIMEOUT,
     wait,
     withTimeout,
     getRndInteger,
