@@ -32,7 +32,7 @@ function getRndInteger(min, max) {
 
 /**
  * @param {string} url
- * @return {{uriScheme, extension, domain, pathname, hostname, port}|null} null if the url is invalid
+ * @return {{uriScheme, extension, pathname, hostname, port}|null} null if the url is invalid
  */
 function getUrlParts(url) {
     let parsedUrl;
@@ -46,7 +46,6 @@ function getUrlParts(url) {
     return {
         uriScheme: /[\w-]+/.exec(protocol)?.[0],
         extension: /\.(\w+$)/.exec(pathname)?.[1],
-        domain: /[\w-]+\.(\w+|(co|com)\.\w+)$/.exec(hostname)?.[0],
         pathname,
         hostname,
         port,
@@ -57,7 +56,6 @@ function getDomain(url) {
     const urlParts = getUrlParts(url);
     if (!urlParts) return null;
     return urlParts.hostname;
-    // return urlParts.domain;
 }
 
 /**

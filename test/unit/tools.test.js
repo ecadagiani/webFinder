@@ -54,18 +54,11 @@ describe('getUrlParts', () => {
             {
                 uriScheme: 'https',
                 extension: 'html',
-                domain: 'example.com',
                 pathname: '/a/page.html',
                 hostname: 'blog.example.com',
                 port: '8080',
             },
         );
-    });
-
-    it('should keep both parts of a .co.uk extension in the domain', () => {
-        const { domain } = getUrlParts('https://www.example.co.uk/');
-
-        assert.equal(domain, 'example.co.uk');
     });
 
     it('should return no extension when the path has none', () => {

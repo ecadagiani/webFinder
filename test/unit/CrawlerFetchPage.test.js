@@ -116,6 +116,35 @@ describe('selectLinks', () => {
         assert.deepEqual(links, []);
     });
 
+    it('should drop the links to an excluded host and to its subdomains', () => {
+        const links = selectLinks(
+            [
+                { href: 'https://docs.a.com/', texts: ['excluded'] },
+                { href: 'https://v2.docs.a.com/', texts: ['subdomain'] },
+                { href: 'https://a.com/', texts: ['kept'] },
+            ],
+            buildConfig({ domainWhitelist: ['docs.a.com'] }),
+        );
+
+        assert.deepEqual(links, [
+            { href: 'https://a.com/', domain: 'a.com', texts: ['kept'] },
+        ]);
+    });
+
+    it('should drop a link in SVG, whose href is an object', () => {
+        const links = selectLinks(
+            [
+                { href: {}, texts: ['svg'] },
+                { href: 'https://a.com/', texts: ['kept'] },
+            ],
+            buildConfig(),
+        );
+
+        assert.deepEqual(links, [
+            { href: 'https://a.com/', domain: 'a.com', texts: ['kept'] },
+        ]);
+    });
+
     it('should drop an invalid link', () => {
         const links = selectLinks(
             [{ href: 'https://', texts: ['invalid'] }],

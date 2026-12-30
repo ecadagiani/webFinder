@@ -5,6 +5,7 @@ const {
     searchEngineDomain,
 } = require('../constants/crawlerconstants');
 const { calculInterestScore } = require('./calculInterest');
+const { getHostsPattern } = require('../lib/hosts');
 const { wait, getUrlParts, getDomain, normalizeUrl } = require('../lib/tools');
 
 async function fetchLinks(page, config) {
@@ -38,6 +39,7 @@ function selectLinks(
         authorizedURIScheme,
     },
 ) {
+    const excludedHosts = getHostsPattern(domainWhitelist);
     return chain(links)
         .map((link) => {
             // add url parts for next step
@@ -47,18 +49,13 @@ function selectLinks(
             return { ...link, ...urlParts, href: normalizeUrl(link.href) };
         })
         .filter(
-            ({ href, domain, extension, uriScheme, invisible, invalid }) => {
+            ({ href, hostname, extension, uriScheme, invisible, invalid }) => {
                 // remove domainWhitelist, invisble link (depend to config), very long url, non supported uriScheme (ex: mailto:), non supported extension (ex: .png)
                 if (invalid) return false;
 
                 if (href.length > maxUrlLength) return false;
                 if (!crawlInvisibleLink && invisible) return false;
-                if (
-                    domainWhitelist.some(
-                        (whitelisted) => domain === whitelisted,
-                    )
-                )
-                    return false;
+                if (excludedHosts.test(hostname)) return false;
                 if (!authorizedURIScheme.includes(uriScheme)) return false;
                 if (extension && !authorizedLinksExtensions.includes(extension))
                     return false;
