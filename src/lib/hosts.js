@@ -3,7 +3,7 @@ const { escapeRegExp } = require('lodash');
 const { getDomain } = require('./tools');
 
 /**
- * Pattern of these hosts and of their subdomains, also given to MongoDB: "a.com" covers "www.a.com", not "ba.com"
+ * Pattern of these hosts and of their subdomains: "a.com" covers "www.a.com", not "ba.com"
  * @param {Array<string>} hosts
  * @return {RegExp}
  */

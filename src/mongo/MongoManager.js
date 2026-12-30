@@ -495,13 +495,26 @@ class MongoManager {
     }
 
     /**
+     * Random domains, without the excluded ones.
+     * Filtered here: MongoDB refuses the pattern of a long domainWhitelist.
+     * @return {Promise<Array<ObjectId>>}
+     */
+    async __sampleDomainIds() {
+        const domains = await this.__DomainModel.aggregate([
+            { $sample: { size: this.config.mongoSampleSize } },
+            { $project: { domain: 1 } },
+        ]);
+        return domains
+            .filter(({ domain }) => !this.__excludedHosts.test(domain))
+            .map(({ _id }) => _id);
+    }
+
+    /**
      * Claim the best page of a random sample of domains
      */
     async claimBestPage(minScore = null) {
-        const getQuery = () => [
-            { $sample: { size: this.config.mongoSampleSize } },
-            // after $sample, which is only fast as the first stage
-            { $match: { domain: { $not: this.__excludedHosts } } },
+        const getQuery = (domainIds) => [
+            { $match: { _id: { $in: domainIds } } },
             {
                 $lookup: {
                     from: 'pages',
@@ -530,8 +543,10 @@ class MongoManager {
                 minScore,
             ),
         ];
-        return this.__claimFirst(() =>
-            this.__DomainModel.aggregate(getQuery()),
+        return this.__claimFirst(async () =>
+            this.__DomainModel.aggregate(
+                getQuery(await this.__sampleDomainIds()),
+            ),
         );
     }
 

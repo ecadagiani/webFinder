@@ -324,6 +324,31 @@ describe('MongoManager', () => {
             assert.equal(next, null);
         });
 
+        it('should accept a long list of excluded domains', async () => {
+            const excludingManager = new MongoManager(
+                {
+                    ...config,
+                    domainWhitelist: Array.from(
+                        { length: 5000 },
+                        (_, i) => `excluded-domain-${i}.test`,
+                    ),
+                },
+                'Test long exclusion',
+            );
+            await excludingManager.init();
+            await manager.insertPage({
+                url: 'http://excluded-domain-4999.test/',
+                fetchInterest: 9,
+            });
+            await manager.insertPage({ url: 'http://a.test/' });
+
+            const page = await excludingManager
+                .claimBestPage()
+                .finally(() => excludingManager.close());
+
+            assert.equal(page.url, 'http://a.test/');
+        });
+
         it('should work with a mongoSampleSize of 1', async () => {
             const smallSampleManager = new MongoManager(
                 { ...config, mongoSampleSize: 1 },
