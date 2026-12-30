@@ -1,5 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 
 const { loadConfig, checkStart } = require('../../src/lib/loadConfig');
 
@@ -11,9 +12,30 @@ describe('loadConfig', () => {
         });
     });
 
-    it('should name the file that is not valid JSON', () => {
-        assert.throws(() => loadConfig(__filename), {
-            message: /loadConfig\.test\.js cannot be read: /,
+    it('should name the file that is not valid JSON', (t) => {
+        t.mock.method(fs, 'readFileSync', () => '{ "start": ');
+
+        assert.throws(() => loadConfig('/app/config.json'), {
+            message: /^The configuration \/app\/config\.json cannot be read: /,
+        });
+    });
+
+    it('should reject a configuration without start', (t) => {
+        t.mock.method(fs, 'readFileSync', () => '{ "nbCrawler": 2 }');
+
+        assert.throws(() => loadConfig('/app/config.json'), /needs a "start"/);
+    });
+
+    it('should return a valid configuration', (t) => {
+        t.mock.method(
+            fs,
+            'readFileSync',
+            () => '{ "start": "https://example.com/", "nbCrawler": 2 }',
+        );
+
+        assert.deepEqual(loadConfig('/app/config.json'), {
+            start: 'https://example.com/',
+            nbCrawler: 2,
         });
     });
 });

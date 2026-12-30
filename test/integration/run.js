@@ -3,7 +3,7 @@ const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const path = require('node:path');
 
-const container = `wf-correct-integration-${process.pid}`;
+const container = `webfinder-integration-${process.pid}`;
 const docker = (...args) =>
     execFileSync('docker', args, { encoding: 'utf8' }).trim();
 
