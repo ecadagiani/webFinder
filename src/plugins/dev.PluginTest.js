@@ -45,7 +45,7 @@ class PluginTest extends CrawlerPlugin {
     /**
      * Before recover the new link. You can return a new url to fetch
      * NB: If you have multiple plugin with multiple 'setNewLink', i can't predict which plugin will be selected.
-     * A page that waits for its next try, or that had 5 tries without success, is ignored: the logs tell it.
+     * A page that waits for its next try, that had 5 tries without success, or that another crawler holds, is ignored: the logs tell it.
      * @param {Array<Object>} previousDiscoveredPages - the pages of the database {_id, url, domain, fetchInterest...} linked by the previous crawled page
      * @return {string|null} return the url of the futur page to fetch
      */

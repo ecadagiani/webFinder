@@ -371,7 +371,7 @@ class MongoManager {
                         $set: {
                             claimedAt,
                             nbTries,
-                            // a search has more tries: it must come back even if this one stops the crawler
+                            // a search that has already failed has more tries: it must come back even if this one stops the crawler
                             retryDate: {
                                 $cond: [
                                     {
