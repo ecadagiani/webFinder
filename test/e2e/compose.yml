@@ -32,9 +32,11 @@ services:
                 aliases:
                     - alpha.test
                     - beta.test
+                    - blocking.test
                     - excluded.test
                     - hang.test
                     - many.test
+                    - odd.test
                     - plugin.test
         healthcheck:
             test:

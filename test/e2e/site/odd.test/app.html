@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Application</title>
+    </head>
+    <body>
+        <!-- a route is drawn at once when the page loads, but late when only the fragment changes -->
+        <main></main>
+        <a href="#/two">Second route</a>
+        <script>
+            const draw = () => {
+                document.querySelector('main').id = location.hash.replace(
+                    '#/',
+                    'route-',
+                );
+            };
+            draw();
+            addEventListener('hashchange', () => setTimeout(draw, 1000));
+        </script>
+    </body>
+</html>
