@@ -1,8 +1,8 @@
 {
     "nbCrawler": 1,
-    "start": "https://fr.reactjs.org/",
+    "start": "https://react.dev/",
     "mongo": {
-        "host": "web_finder_mongo",
+        "host": "mongo",
         "port": "27017",
         "database": "webfinder",
         "username": "crawler",

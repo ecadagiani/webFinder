@@ -19,9 +19,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test \"test/unit/**/*.test.js\"",
-    "start-docker-dev": "docker-compose -f dev.docker-compose.yml down && docker-compose -f dev.docker-compose.yml up",
-    "down-docker-dev": "docker-compose -f dev.docker-compose.yml down -v",
-    "build-docker-dev": "docker-compose -f dev.docker-compose.yml build"
+    "docker:dev": "docker compose -f compose.dev.yml up",
+    "docker:dev:down": "docker compose -f compose.dev.yml down -v",
+    "docker:dev:build": "docker compose -f compose.dev.yml build"
   },
   "dependencies": {
     "lodash": "^4.18.1",
