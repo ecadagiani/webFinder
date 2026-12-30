@@ -298,9 +298,9 @@ describe('MongoManager', () => {
             );
 
             const page = await smallSampleManager.claimBestPage();
+            await smallSampleManager.close();
 
             assert.equal(page.url, 'http://b.test/');
-            await smallSampleManager.close();
         });
 
         it('should ignore the stored pages of an excluded domain and of its subdomains', async () => {
@@ -318,10 +318,10 @@ describe('MongoManager', () => {
 
             const page = await excludingManager.claimBestPage();
             const next = await excludingManager.claimBestPage();
+            await excludingManager.close();
 
             assert.equal(page.url, 'http://ba.test/');
             assert.equal(next, null);
-            await excludingManager.close();
         });
 
         it('should work with a mongoSampleSize of 1', async () => {
@@ -333,9 +333,9 @@ describe('MongoManager', () => {
             await manager.insertPage({ url: 'http://a.test/' });
 
             const page = await smallSampleManager.claimBestPage();
+            await smallSampleManager.close();
 
             assert.equal(page.url, 'http://a.test/');
-            await smallSampleManager.close();
         });
     });
 
@@ -592,6 +592,18 @@ describe('MongoManager', () => {
                 ...before,
                 claimedAt: null,
             });
+        });
+
+        it('should not leave in error, after a normal stop, a page that never failed', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne({ url }, { $set: { nbTries: 4 } });
+            const stoppedManager = new MongoManager(config, 'Test stopped');
+            await stoppedManager.init();
+            await stoppedManager.insertAndClaimPage(url);
+
+            await stoppedManager.close();
+
+            assert.equal((await manager.getPage(url)).error, false);
         });
 
         it('should keep the try counted when the crawler has failed', async () => {

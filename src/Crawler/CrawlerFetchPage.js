@@ -1,6 +1,7 @@
 const { chain, compact, get, uniq, head } = require('lodash');
 
 const {
+    maxTries,
     searchEngineDomain,
     searchEngineUrl,
 } = require('../constants/crawlerconstants');
@@ -263,7 +264,7 @@ async function __tryToFetchPage(page, errorCount = 0) {
             ? `next try after ${retryDate.toISOString()}`
             : 'given up';
         this.logError(
-            `page failed (try ${page.nbTries}), ${nextTry} - ${message} - ${page.url}`,
+            `page failed (try ${page.nbTries}/${maxTries}), ${nextTry} - ${message} - ${page.url}`,
         );
         return [];
     }

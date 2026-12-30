@@ -492,7 +492,7 @@ describe('Crawler.__tryToFetchPage', () => {
         await crawler.__tryToFetchPage({ url: 'https://a.com/', nbTries: 2 });
 
         assert.deepEqual(crawler.logError.mock.calls[0].arguments, [
-            'page failed (try 2), next try after 2026-01-01T10:00:00.000Z - HTTP status 503 - https://a.com/',
+            'page failed (try 2/5), next try after 2026-01-01T10:00:00.000Z - HTTP status 503 - https://a.com/',
         ]);
     });
 
@@ -512,7 +512,7 @@ describe('Crawler.__tryToFetchPage', () => {
         await crawler.__tryToFetchPage({ url: 'https://a.com/', nbTries: 5 });
 
         assert.deepEqual(crawler.logError.mock.calls[0].arguments, [
-            'page failed (try 5), given up - HTTP status 503 - https://a.com/',
+            'page failed (try 5/5), given up - HTTP status 503 - https://a.com/',
         ]);
     });
 

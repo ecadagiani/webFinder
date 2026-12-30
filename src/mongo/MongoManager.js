@@ -4,7 +4,10 @@ const PageSchema = require('./PageSchema');
 const DomainSchema = require('./DomainSchema');
 const { getMongoUri } = require('./getMongoUri');
 const { getClaimDuration } = require('./getClaimDuration');
-const { searchEngineDomain } = require('../constants/crawlerconstants');
+const {
+    maxTries,
+    searchEngineDomain,
+} = require('../constants/crawlerconstants');
 const { getHostsPattern } = require('../lib/hosts');
 const { wait, getDomain, normalizeUrl } = require('../lib/tools');
 
@@ -14,8 +17,7 @@ const HOUR = 60 * 60 * 1000;
 const RETRY_DELAY = HOUR;
 const SEARCH_LIFETIME = 15 * 24 * HOUR;
 
-const MAX_TRIES = 5;
-const LAST_TRY_MESSAGE = `The crawler stopped during the last try (${MAX_TRIES}) of this page`;
+const LAST_TRY_MESSAGE = `The crawler stopped during the last try (${maxTries}) of this page`;
 
 /**
  * Filter of the pages to crawl: never crawled, or failed long enough ago
@@ -23,7 +25,7 @@ const LAST_TRY_MESSAGE = `The crawler stopped during the last try (${MAX_TRIES})
 function getCrawlableCondition() {
     return {
         fetched: false,
-        nbTries: { $lt: MAX_TRIES },
+        nbTries: { $lt: maxTries },
         retryDate: { $not: { $gt: new Date() } },
     };
 }
@@ -293,7 +295,7 @@ class MongoManager {
     async saveFailedPage(page, errorMessage) {
         const domain = getDomain(page.url);
         const isGivenUp =
-            page.nbTries >= MAX_TRIES && domain !== searchEngineDomain;
+            page.nbTries >= maxTries && domain !== searchEngineDomain;
         const retryDate = isGivenUp ? null : new Date(Date.now() + RETRY_DELAY);
         await this.__saveOutcome(page, {
             fetched: false,
@@ -338,7 +340,7 @@ class MongoManager {
         if (this.__closing) return null;
         const claimedAt = new Date();
         const nbTries = { $add: ['$nbTries', 1] };
-        const isLastTry = { $gte: [nbTries, MAX_TRIES] };
+        const isLastTry = { $gte: [nbTries, maxTries] };
         this.__lastClaimDate = claimedAt;
         // the promise, not the page: close() must also release a claim that is still in progress
         this.__lastClaim = this.__PageModel
@@ -386,7 +388,7 @@ class MongoManager {
      * Claim a page that a plugin asks for, even if it is already fetched or waiting for its next try
      */
     async claimPluginPage(url) {
-        return this.insertAndClaimPage(url, { nbTries: { $lt: MAX_TRIES } });
+        return this.insertAndClaimPage(url, { nbTries: { $lt: maxTries } });
     }
 
     /**
