@@ -3,6 +3,24 @@ function wait(ms) {
 }
 
 /**
+ * Settle like the promise, or reject once the timeout is over
+ */
+async function withTimeout(promise, timeout) {
+    let timer;
+    const timeoutPromise = new Promise((resolve, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`operation timed out after ${timeout} ms`)),
+            timeout,
+        );
+    });
+    try {
+        return await Promise.race([promise, timeoutPromise]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
  * Random integer between min and max, both included
  * @param {number} min
  * @param {number} max
@@ -51,6 +69,7 @@ function getExecutablePath(browserOptions, env) {
 
 module.exports = {
     wait,
+    withTimeout,
     getRndInteger,
     getUrlParts,
     getDomain,

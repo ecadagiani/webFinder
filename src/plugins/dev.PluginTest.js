@@ -1,18 +1,6 @@
 const CrawlerPlugin = require('../lib/CrawlerPlugin');
 
 class PluginTest extends CrawlerPlugin {
-    constructor(...params) {
-        super(...params);
-        this.onInit = this.onInit.bind(this);
-        this.onStart = this.onStart.bind(this);
-        this.onStop = this.onStop.bind(this);
-        this.onFetchPage = this.onFetchPage.bind(this);
-        this.match = this.match.bind(this);
-        this.onPageIsFetched = this.onPageIsFetched.bind(this);
-        this.setNewLink = this.setNewLink.bind(this);
-        this.onNewLink = this.onNewLink.bind(this);
-    }
-
     /**
      * After the crawler is initialized
      */
@@ -30,7 +18,7 @@ class PluginTest extends CrawlerPlugin {
 
     /**
      * Before a page was fetched
-     * @param {Object} page - page page
+     * @param {Object} page - the page of the database {_id, url, domain, fetchInterest...}
      */
     onFetchPage(page) {}
 
@@ -49,24 +37,24 @@ class PluginTest extends CrawlerPlugin {
      * @param {Array<string>} pageData.matchTags - the matched tags
      * @param {string} pageData.language - the page language
      * @param {string} pageData.url - the page url
-     * @param {string} pageData._id - the page id
+     * @param {ObjectId} pageData._id - the page id
      * @param {Array<linkObject>} pageData.links - An object with the key {href, domain, texts, interestScore} for each link in fetched page
      */
     async onPageIsFetched(pageData) {}
 
     /**
      * Before recover the new link. You can return a new url to fetch
-     * NB: If you have multiple plugin with multiple 'onGetNewLink', i can't predict which plugin will be selected.
-     * @param {Array<linkObject>} previousFetchedPage - the links fetch in the previous crawled page
-     * @return {string|null} return the futur page to fetch
+     * NB: If you have multiple plugin with multiple 'setNewLink', i can't predict which plugin will be selected.
+     * @param {Array<Object>} previousDiscoveredPages - the pages of the database {_id, url, domain, fetchInterest...} linked by the previous crawled page
+     * @return {string|null} return the url of the futur page to fetch
      */
-    setNewLink(previousFetchedPage) {
+    setNewLink(previousDiscoveredPages) {
         return null;
     }
 
     /**
      * After recover the new link to fetch
-     * @param {Object} newPage - the new page fetched
+     * @param {Object} newPage - the next page to fetch {_id, url, domain, fetchInterest...}
      */
     onNewLink(newPage) {}
 }

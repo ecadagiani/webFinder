@@ -29,9 +29,9 @@ class CrawlerPlugin {
 
     /**
      * Before a page was fetched
-     * @param {string} url - page url
+     * @param {Object} page - the page of the database {_id, url, domain, fetchInterest...}
      */
-    onFetchPage(url) {}
+    onFetchPage(page) {}
 
     /**
      * To force the match of an page
@@ -53,25 +53,26 @@ class CrawlerPlugin {
      * @param {Array<string>} pageData.matchTags - the matched tags
      * @param {string} pageData.language - the page language
      * @param {string} pageData.url - the page url
+     * @param {ObjectId} pageData._id - the page id
      * @param {Array<linkObject>} pageData.links - An object with the key {href, domain, texts, interestScore} for each link in fetched page
      */
     onPageIsFetched(pageData) {}
 
     /**
      * Before recover the new link. You can return a new url to fetch
-     * PS: If you have multiple plugin with multiple 'onGetNewLink', i can't predict which plugin will be selected.
-     * @param {Array<linkObject>} previousFetchedPage - the links fetch in the previous crawled page
-     * @return {string|null} return the futur page to fetch
+     * PS: If you have multiple plugin with multiple 'setNewLink', i can't predict which plugin will be selected.
+     * @param {Array<Object>} previousDiscoveredPages - the pages of the database {_id, url, domain, fetchInterest...} linked by the previous crawled page
+     * @return {string|null} return the url of the futur page to fetch
      */
-    onGetNewLink(previousFetchedPage) {
+    setNewLink(previousDiscoveredPages) {
         return null;
     }
 
     /**
      * After recover the new link to fetch
-     * @param {string} newUrl - the new url fetched
+     * @param {Object} newPage - the next page to fetch {_id, url, domain, fetchInterest...}
      */
-    onNewLink(newUrl) {}
+    onNewLink(newPage) {}
 }
 
 module.exports = CrawlerPlugin;
