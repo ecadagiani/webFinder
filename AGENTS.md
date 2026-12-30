@@ -16,12 +16,16 @@ No test and no check loads a third-party site. Do not start `example/` or `npm r
 
 - Each crawler is a separate process, with its own Chromium and its own instance of the plugins. What crawlers share goes through MongoDB.
 - MongoDB is also the queue. A crawler claims a page with an atomic update (`claimPage` in `src/mongo/MongoManager.js`) before it loads it. A new way to choose a page must go through this claim, or two crawlers load the same page.
-- The functions of `src/Crawler/Crawler*.js` use `this`: a new one works only once it is bound in the constructor of `Crawler`.
-- When no stored page scores high enough, the crawler queries DuckDuckGo by itself. A local start URL is not enough to keep a test off the web: run it on a Docker network with `internal: true`, as `test/e2e/compose.yml` does.
+- `claimPage` counts a try before the page is loaded, so that a page which kills its crawler ends up given up. Each crawled page then gets one outcome, written only by `saveCrawledPage`, `saveSkippedPage`, or `saveFailedPage`.
+- In `src/Crawler/Crawler*.js`, a function that uses `this` works only once it is bound in the constructor of `Crawler`.
+- A crawled page is hostile input: its scripts can throw any value, with any text. Pass what you catch through `src/lib/getErrorText.js` before you log or store it, as the failure of a page does.
+- Unless `searchTags` is empty, the crawler queries DuckDuckGo by itself when no stored page scores high enough. A local start URL is not enough to keep a test off the web: run it on a Docker network with `internal: true`, as `test/e2e/compose.yml` does.
+- Links to private hosts are refused, except to the hosts of `start`: a test site on `localhost`, or on a name without a dot, needs `crawlPrivateHosts`.
 - Scores include a random number, 0 to 2 by default. In a test that expects a score or an order, set `min` and `max` of `interestRandRange` to 0.
 - The parameters and the result of a hook are documented in places to change together with the call in `src/Crawler/` or `src/Manager.js`: `src/lib/CrawlerPlugin.js`, `src/plugins/dev.PluginTest.js`, `example/Plugin.js`, and the README. For a manager hook: `src/lib/ManagerPlugin.js`, `src/managerPlugins/dev.PluginManagerTest.js`, and the README.
+- A new option needs a row in the README, which `npm test` checks, and a rule in `src/lib/checkConfig.js` if a wrong value would break the crawl without naming it.
 - Keep the project in CommonJS: plugins written by users are loaded with `require`.
-- `puppeteer-core` downloads no browser. It launches the one of `PUPPETEER_EXECUTABLE_PATH`, which the image sets to Debian's Chromium.
+- `puppeteer-core` downloads no browser. It launches the one of `browserOptions.executablePath`, or else of `PUPPETEER_EXECUTABLE_PATH`, which the image sets to Debian's Chromium.
 - `.npmrc` sets `ignore-scripts`, which also skips the `pre*` and `post*` scripts of `package.json`, and `min-release-age=7`, which hides the versions published less than 7 days ago.
 
 ## Limits
