@@ -3,7 +3,7 @@
     "throwError": false,
     "loop": true,
     "nbCrawler": 3,
-    "start": "https://fr.reactjs.org/",
+    "start": "https://react.dev/",
     "searchSelectors": [
         {
             "tag": "root",

@@ -1,6 +1,6 @@
 {
     "nbCrawler": 1,
-    "start": "https://fr.reactjs.org/",
+    "start": "https://react.dev/",
     "mongo": {
         "host": "mongo",
         "port": "27017",
