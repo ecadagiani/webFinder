@@ -1,33 +1,29 @@
 class ManagerPlugin {
-    constructor( manager ) {
+    constructor(manager) {
         this.__manager = manager;
     }
 
-    log( ...texts ) {
+    log(...texts) {
         const date = new Date();
-        console.log( `[${date.toISOString()}] Manager - Plugin: `, ...texts );
+        console.log(`[${date.toISOString()}] Manager - Plugin: `, ...texts);
     }
 
-    onInit() {
-    }
+    onInit() {}
 
-    onStart() {
-    }
+    onStart() {}
 
     /**
      * when crawler update
      * @param {Crawler} crawler
      */
-    onCrawlerUpdate( crawler ) {
-    }
+    onCrawlerUpdate(crawler) {}
 
     /**
      * when crawler start or restart
      * @param id
      * @param process
      */
-    onStartCrawler( id, process ) {
-    }
+    onStartCrawler(id, process) {}
 }
 
 module.exports = ManagerPlugin;

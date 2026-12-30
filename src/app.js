@@ -1,7 +1,6 @@
-global.Promise = require( 'bluebird' );
+global.Promise = require('bluebird');
 
-const Manager = require( './Manager' );
-
+const Manager = require('./Manager');
 
 async function startManager() {
     const manager = new Manager();

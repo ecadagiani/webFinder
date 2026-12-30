@@ -18,7 +18,8 @@ const crawlerStatusType = {
 };
 
 const searchEngineDomain = 'duckduckgo.com';
-const searchEngineUrl = 'https://duckduckgo.com/lite?q=${query}&s=${offset}&dc=${offset}&kl=${language}';
+const searchEngineUrl =
+    'https://duckduckgo.com/lite?q=${query}&s=${offset}&dc=${offset}&kl=${language}';
 
 const crawlerPluginsFolderPath = '/app/src/plugins';
 const managerPluginsFolderPath = '/app/src/managerPlugins';
@@ -29,5 +30,5 @@ module.exports = {
     searchEngineUrl,
     crawlerStatusType,
     crawlerPluginsFolderPath,
-    managerPluginsFolderPath
+    managerPluginsFolderPath,
 };

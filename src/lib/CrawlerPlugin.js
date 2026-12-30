@@ -1,38 +1,37 @@
 class CrawlerPlugin {
-    constructor( crawler ) {
+    constructor(crawler) {
         this.__crawler = crawler;
-        this.log = this.log.bind( this );
+        this.log = this.log.bind(this);
     }
 
-    log( ...texts ) {
+    log(...texts) {
         const date = new Date();
-        console.log( `[${date.toISOString()}] Crawler ${this.__crawler.id} - Plugin: `, ...texts );
+        console.log(
+            `[${date.toISOString()}] Crawler ${this.__crawler.id} - Plugin: `,
+            ...texts,
+        );
     }
 
     /**
      * After the crawler is initialized
      */
-    onInit() {
-    }
+    onInit() {}
 
     /**
      * Before the crawler start
      */
-    onStart() {
-    }
+    onStart() {}
 
     /**
      * When crawler stop
      */
-    onStop() {
-    }
+    onStop() {}
 
     /**
      * Before a page was fetched
      * @param {string} url - page url
      */
-    onFetchPage( url ) {
-    }
+    onFetchPage(url) {}
 
     /**
      * To force the match of an page
@@ -41,10 +40,10 @@ class CrawlerPlugin {
      * @param url - The page url
      * @return {{match, matchTags}} match - NB: the page will be marked as match=true, if one or more plugins return true
      */
-    match( page, config, url ) {
+    match(page, config, url) {
         return {
             match: false,
-            matchTags: []
+            matchTags: [],
         };
     }
 
@@ -56,8 +55,7 @@ class CrawlerPlugin {
      * @param {string} pageData.url - the page url
      * @param {Array<linkObject>} pageData.links - An object with the key {href, domain, texts, interestScore} for each link in fetched page
      */
-    onPageIsFetched( pageData ) {
-    }
+    onPageIsFetched(pageData) {}
 
     /**
      * Before recover the new link. You can return a new url to fetch
@@ -65,7 +63,7 @@ class CrawlerPlugin {
      * @param {Array<linkObject>} previousFetchedPage - the links fetch in the previous crawled page
      * @return {string|null} return the futur page to fetch
      */
-    onGetNewLink( previousFetchedPage ) {
+    onGetNewLink(previousFetchedPage) {
         return null;
     }
 
@@ -73,9 +71,7 @@ class CrawlerPlugin {
      * After recover the new link to fetch
      * @param {string} newUrl - the new url fetched
      */
-    onNewLink( newUrl ) {
-    }
-
+    onNewLink(newUrl) {}
 }
 
 module.exports = CrawlerPlugin;
