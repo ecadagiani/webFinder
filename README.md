@@ -4,27 +4,6 @@ webFinder is a web crawler that looks for the pages you describe. It starts from
 
 You describe a matching page with CSS selectors, or with a plugin written in JavaScript that receives the [Puppeteer](https://pptr.dev/) page. webFinder runs in Docker.
 
-## How it works
-
-A manager process starts one or more crawlers. Each crawler is a process with its own Chromium, and loads one page at a time:
-
-1. It loads the page and checks whether it matches.
-2. It gives a score to each link of the page, from the URL, the text of the link, and the language of the page.
-3. It stores the page and its links in MongoDB.
-4. It chooses the next page.
-
-The next page comes from the first of these sources that gives one. No two crawlers take the same page at the same time.
-
-1. The URL returned by the `setNewLink` hook of a plugin.
-2. The best link of the page just loaded, if its score is at least `interestMinimumScoreToContinue`.
-3. The best page known to the database, if its score is at least `interestMinimumScoreToFetchDb`.
-4. A DuckDuckGo search, built from `searchTags`. webFinder does this by itself, and no option turns it off. A search done in the last 15 days, or that failed in the last hour, is skipped.
-5. The best page known to the database, whatever its score.
-
-For the sources 2, 3 and 5, the score of the domain is added to the score of the link.
-
-When a crawler starts, it takes its `start` URL. If this page is already crawled, or taken by another crawler, it takes the best page known to the database whatever its score, then uses the list above.
-
 ## Quick start
 
 You need Docker with Compose, and a clone of this repository. This command builds the image, then crawls the web from https://react.dev/ until you press Ctrl+C:
@@ -49,9 +28,32 @@ If you start the example again, it resumes with the pages left to crawl. To remo
 docker compose -f example/compose.yml down -v
 ```
 
+## How it works
+
+A manager process starts one or more crawlers. Each crawler is a process with its own Chromium, and loads one page at a time:
+
+1. It loads the page and checks whether it matches.
+2. It gives a score to each link of the page, from the URL, the text of the link, and the language of the page.
+3. It stores the page and its links in MongoDB.
+4. It chooses the next page.
+
+The next page comes from the first of these sources that gives one:
+
+1. The URL returned by the `setNewLink` hook of a plugin.
+2. The best link of the page just loaded, if its score is at least `interestMinimumScoreToContinue`.
+3. The best page known to the database, if its score is at least `interestMinimumScoreToFetchDb`.
+4. A DuckDuckGo search, built from `searchTags`. It is on by default, and an empty `searchTags` turns it off. A search done in the last 15 days, or that failed in the last hour, is skipped.
+5. The best page known to the database, whatever its score.
+
+For the sources 2, 3 and 5, the score of the domain is added to the score of the link. Two crawlers never load the same page at the same time.
+
+When a crawler starts, it takes its `start` URL. If this page is already crawled, waiting for a new try, or taken by another crawler, it takes the best page known to the database whatever its score, then uses the list above.
+
+A page that cannot be loaded, because of an unknown host, a refused connection, a timeout, or an HTTP status 429 or 5xx, is tried again after one hour, and given up after 5 tries.
+
 ## Crawl with respect
 
-webFinder does not read `robots.txt`: check yourself that the sites accept to be crawled. `timeBetweenTwoFetch` sets the pace of each crawler, not of the whole application: with `nbCrawler` crawlers on the same site, the site receives up to `nbCrawler` times more pages. Raise it for a small site, and exclude the sites you must not visit with `domainWhitelist`.
+webFinder does not read `robots.txt`: check yourself that the sites accept to be crawled. `timeBetweenTwoFetch` sets the pace of each crawler, not of the whole application: with `nbCrawler` crawlers on the same site, the site receives up to `nbCrawler` times more requests. Raise it for a small site, and exclude the sites you must not visit with `domainWhitelist`.
 
 ## Configuration
 
@@ -63,6 +65,7 @@ The configuration is a JSON file, mounted at `/app/config.json` in the container
     "searchSelectors": [
         { "tag": "video", "selector": "video, iframe[src*='player']" }
     ],
+    "searchTags": [],
     "mongo": {
         "host": "mongo",
         "port": "27017",
@@ -73,11 +76,15 @@ The configuration is a JSON file, mounted at `/app/config.json` in the container
 }
 ```
 
+The empty `searchTags` turns off the DuckDuckGo search. It is recommended: DuckDuckGo answers a headless Chromium with a CAPTCHA, so a search gives no link.
+
+webFinder stops at start, with a message that names the option, when a value would break the crawl, such as an invalid regular expression in a tag. It does not detect a misspelled option.
+
 The configuration is trusted code: `domainScoreFunction` is evaluated as JavaScript. Never build it from an input you do not control.
 
 Your value replaces the default one, with two exceptions:
 
-- `mongo` and `browserOptions` are merged key by key.
+- `mongo`, `browserOptions` and `interestRandRange` are merged key by key.
 - An array that has a `merge...` option is added to the default array. Set this option to `false` to replace the default array.
 
 All durations are in milliseconds.
@@ -86,40 +93,43 @@ All durations are in milliseconds.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `start` | `""` | Required. Full URL of the first page, or an array of URLs. With an array, the crawlers take the URLs in turn. Give one URL per crawler: with an empty database, a crawler without a URL of its own starts with a DuckDuckGo search. |
+| `start` | `""` | Required. Full URL of the first page, or an array of URLs. Give one URL per crawler: crawler number N takes the Nth URL, and a URL beyond `nbCrawler` is never used. If there are fewer URLs than crawlers, a crawler whose URL is taken starts with a search, or, without search, exits and starts again until the others have found links. |
 | `nbCrawler` | `1` | Number of crawlers. |
-| `loop` | `true` | With `false`, each crawler loads one page, then the application stops, with exit code 0, or 1 if a crawler failed. |
+| `loop` | `true` | With `false`, each crawler loads one page, then the application stops, with exit code 0, or 1 if a crawler failed. A page that cannot be loaded is not a failure of the crawler: read its `error` field. |
 | `timeBetweenTwoFetch` | `1000` | Minimum time between the starts of two pages, for one crawler. |
 | `waitForPageLoadTimeout` | `30000` | Maximum time to load a page. |
-| `waitForBodyAppear` | `true` | After the load, wait for the `body` element, and at least 500 ms. |
-| `timeoutForBodyAppear` | `5000` | Maximum time to wait for the `body` element. |
-| `maxErrorFetchPage` | `3` | Number of attempts on a page before it is stored with `error: true`. A page that cannot be reached, such as an unknown host or a refused connection, is not tried again. |
+| `waitForBodyAppear` | `true` | After the load, wait for the content (a `body`, `frameset` or `svg` element), and at least 500 ms. |
+| `timeoutForBodyAppear` | `5000` | Maximum time to wait for the content. |
+| `maxErrorFetchPage` | `3` | Number of attempts in a row on a page, for a timeout, a script error, or a crash of the browser. After the last one, the page has failed one of its 5 tries. A network error or an HTTP status 429 or 5xx fails the try at the first attempt. |
 | `maxErrorGetNewLink` | `3` | Number of attempts to choose the next page before the crawler process fails. |
-| `loopMaxTimeout` | `240000` | A crawler that changes neither page nor status for this time is stopped, then replaced. Keep it above the time of all the attempts on one page. |
+| `loopMaxTimeout` | `240000` | A crawler that spends more than this time on a page is stopped, then replaced. Keep it above the time of all the attempts on one page. |
 | `crawlerProcessExitWait` | `2000` | Time given to a crawler to stop before it is killed, and time to wait before a stopped crawler is replaced. |
 
 ### Matching pages
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `searchSelectors` | `[]` | Array of `{ "tag", "selector" }`. A page matches when one of the CSS selectors finds an element. The tags of these selectors are stored in `matchTags`. |
+| `searchSelectors` | `[]` | Array of `{ "tag", "selector" }`. A page matches when one of the CSS selectors finds an element. The tags of these selectors are stored in `matchTags`. With an invalid selector, the crawlers fail at start with a message that names it, and the manager starts them again without end: read the log. |
 
 A page also matches when the `match` hook of a plugin says so.
 
 ### Links to follow
 
-A link that one of these options refuses is not stored. They do not apply to `start`, nor to the URLs that a plugin returns.
+A link that one of these options refuses is not stored. They do not apply to `start`, nor to the URLs that a plugin returns. After a change, a page already stored can still be crawled, except on a domain that `domainWhitelist` now excludes.
+
+The hosts are also checked at the end of a redirection: a page that leads to a refused host is not read, but its request has been sent.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `domainWhitelist` | `["libraryofbabel.info", "theinfinitelibrary.com"]` | Despite its name, the list of the **excluded** domains. Write a domain without subdomain: `example.com` also excludes `docs.example.com`, but `docs.example.com` excludes nothing. |
+| `domainWhitelist` | `["libraryofbabel.info", "theinfinitelibrary.com"]` | Despite its name, the list of the **excluded** hosts. An entry also excludes its subdomains: `example.com` excludes `docs.example.com`, and `docs.example.com` does not exclude `example.com`. |
 | `mergeDomainWhitelist` | `true` | Add your list to the default one. |
 | `authorizedURIScheme` | `["http", "https", "shttp"]` | Accepted schemes. |
 | `mergeAuthorizedURIScheme` | `true` | Add your list to the default one. |
-| `authorizedLinksExtensions` | `["html", "html5", "htm", "php", "php3"]` | Accepted file extensions, in lower case. A path without extension is always accepted. |
+| `authorizedLinksExtensions` | `["html", "html5", "htm", "php", "php3"]` | Accepted file extensions, compared without case. The extension is what follows the last dot of the path, so `/wiki/Node.js` is refused by default. A path without extension, or that ends with a number such as `/v1.2`, is always accepted. |
 | `mergeAuthorizedLinksExtensions` | `true` | Add your list to the default one. |
 | `maxUrlLength` | `800` | Maximum length of a URL. |
 | `crawlInvisibleLink` | `false` | Also follow the links that the page does not display. |
+| `crawlPrivateHosts` | `false` | Also follow the links to a private host: a local address, a name without a dot such as `localhost`, or a name in `.localhost`, `.local`, `.internal` or `.home.arpa`. The hosts of `start` are always accepted. |
 
 ### Score of a link
 
@@ -144,22 +154,24 @@ A tag is a string, or an object `{ "tag", "impact" }`. A string takes the defaul
 | `interestLanguage` | `[]` | Languages to prefer. They are compared, without case, with the whole `lang` attribute of the page that holds the link: `en` does not match `en-US`. With an empty list, the language does not count. |
 | `interestLanguageImpact` | `20` | Impact when the language is in `interestLanguage`. |
 | `uninterestLanguageImpact` | `-10` | Impact when it is not. |
-| `interestRandRange` | `{ "min": 0, "max": 2 }` | Adds a random integer between `min` and `max`, both included. |
+| `interestRandRange` | `{ "min": 0, "max": 2 }` | Adds a random integer between `min` and `max`, both included. With `null`, nothing is added. |
 
 These options use the scores to choose the next page:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `domainScoreFunction` | `"(domain, nbFetch) => nbFetch < 50 ? 0 : Math.floor( (nbFetch-50) * -5 )"` | Source of a JavaScript function that gives the score of a domain from its host name and the number of its pages already crawled. It is called after each page. By default, a domain loses 5 points per page after the 50th. |
-| `interestMinimumScoreToContinue` | `0` | Minimum score to follow a link of the page just loaded. |
-| `interestMinimumScoreToFetchDb` | `0` | Minimum score to take a page of the database before a DuckDuckGo search. Give a very low value, such as `-1000`, to search only when no page is left. |
+| `domainScoreFunction` | `"(domain, nbFetch) => nbFetch < 50 ? 0 : Math.floor( (nbFetch-50) * -5 )"` | Source of a JavaScript function that gives the score of a domain. It receives the host name, and the number of pages crawled in it plus the failures since the last crawled page. By default, a domain loses 5 points per page after the 50th, without limit. |
+| `interestMinimumScoreToContinue` | `0` | Minimum score to follow a link of the page just loaded. `null` for no minimum. |
+| `interestMinimumScoreToFetchDb` | `0` | Minimum score to take a page of the database before a DuckDuckGo search. With `0`, the crawl of a single site starts to search soon after its 50th page, because the score of the domain falls. With `null`, it searches only when no page is left. |
 | `mongoSampleSize` | `1000` | Number of domains, drawn at random, among which the best page of the database is chosen. |
 
 ### Search engine
 
+The search only helps when DuckDuckGo gives results, which it does not do for a headless Chromium. The log then says `the search engine probably asks for a CAPTCHA`, and webFinder does not try to get around it.
+
 | Option | Default | Effect |
 | --- | --- | --- |
-| `searchTags` | `["foo", "bar", "crawler"]` | Words to search. Replace them: the default ones are placeholders. |
+| `searchTags` | `["foo", "bar", "crawler"]` | Words to search. The default ones are placeholders: replace them, or give `[]` to turn the search off. |
 | `maxCombinationSearchTags` | `2` | Maximum number of words in one search. The words and their number are drawn at random. |
 | `offsetMaxSearchEngine` | `100` | Maximum position of the first result. It is drawn at random, in steps of 10. |
 | `searchEngineLanguage` | `"uk-en"` | Region of the results: the `kl` parameter of DuckDuckGo. |
@@ -168,12 +180,12 @@ These options use the scores to choose the next page:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `browserLanguage` | `"en-US"` | Value of the `--lang` argument of Chromium. |
-| `browserOptions` | `{ "acceptInsecureCerts": true, "headless": true }` | [Options of `puppeteer.launch`](https://pptr.dev/). By default, invalid certificates are accepted. A browser that is not headless needs the `headful` image. |
+| `browserLanguage` | `"en-US"` | Language asked to the sites, in the `Accept-Language` header. |
+| `browserOptions` | `{ "acceptInsecureCerts": true, "headless": true }` | [Options of `puppeteer.launch`](https://pptr.dev/). By default, invalid certificates are accepted. A browser that is not headless needs the `headful` image. `executablePath` wins over the variable `PUPPETEER_EXECUTABLE_PATH`. |
 
 ### Database
 
-The user must exist in the database named by `mongo.database`.
+The user must exist in the database named by `mongo.database`. webFinder connects with `mongodb://`, without option: no `mongodb+srv`, TLS, or `authSource`.
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -182,7 +194,7 @@ The user must exist in the database named by `mongo.database`.
 | `mongo.database` | `""` | Required. Name of the database. |
 | `mongo.username` | `""` | User. Leave it empty for a database without authentication. |
 | `mongo.password` | `""` | Password of the user. |
-| `mongo.maxConnectionTry` | `3` | Number of new attempts after a failed connection. |
+| `mongo.maxConnectionTry` | `3` | Number of attempts to connect. |
 | `mongo.timeBetweenEachConnectionTry` | `4000` | Time to wait before a new attempt. |
 
 ### Plugins, logs and errors
@@ -190,20 +202,20 @@ The user must exist in the database named by `mongo.database`.
 | Option | Default | Effect |
 | --- | --- | --- |
 | `pluginTimeout` | `3000` | Maximum time of a call to a hook of a plugin. After it, the crawl goes on without the result. |
-| `showPluginTimeoutError` | `true` | Log the errors of the hooks, timeouts included. |
+| `showPluginTimeoutError` | `true` | Log the hooks that exceed `pluginTimeout`. The other errors of the hooks are always logged. |
 | `debug` | `false` | Log more details. |
-| `throwError` | `false` | With `true`, the first error ends the crawler process, without another attempt. |
+| `throwError` | `false` | To debug, with `loop` set to `false`. With `true`, the first error ends the crawler process. With `loop`, the manager then starts another one, which can take the same page again. |
 
 ## Plugins
 
 A plugin is a CommonJS file whose name starts with `Plugin`. Mount it in `/app/src/plugins/` for a crawler plugin, or in `/app/src/managerPlugins/` for a manager plugin. The other files of these folders are not loaded, but a plugin can `require` them.
 
-This crawler plugin sends each matching page to a server:
+This crawler plugin, saved as `PluginWebhook.js`, sends each matching page to a server:
 
 ```javascript
 const CrawlerPlugin = require('../lib/CrawlerPlugin');
 
-class WebhookPlugin extends CrawlerPlugin {
+class PluginWebhook extends CrawlerPlugin {
     async onPageIsFetched({ url, match, matchTags }) {
         if (!match) return;
         await fetch('https://example.com/pages', {
@@ -215,13 +227,15 @@ class WebhookPlugin extends CrawlerPlugin {
     }
 }
 
-module.exports = WebhookPlugin;
+module.exports = PluginWebhook;
 ```
 
 - Every hook is optional, and can be `async`.
 - Every crawler has its own instance of each crawler plugin, in its own process: they share no memory.
-- An error in a plugin does not stop the crawl. A plugin that fails to load is left out.
-- `this.log(...texts)` writes to the log, with the date and the number of the crawler.
+- An error thrown by a hook, or by the promise it returns, is logged and does not stop the crawl. Any other error, for example in a timer or in a promise without `await`, ends the process: the crawler, or the whole application for a manager plugin.
+- A plugin that fails to load is logged and left out.
+- `this.log(...texts)` writes to the log, with the date, and the number of the crawler for a crawler plugin.
+- webFinder closes the dialogs and the windows that a page opens.
 - A plugin can use [`lodash`](https://lodash.com/docs) and the native `fetch`.
 
 ### Crawler plugins
@@ -234,10 +248,10 @@ They extend [`CrawlerPlugin`](src/lib/CrawlerPlugin.js).
 | `onStart()` | Before the first page. | Ignored. |
 | `onFetchPage(page)` | Before each attempt to load a page. `page` is the stored page. | Ignored. |
 | `match(page, config, url)` | The page is loaded. `page` is the [Puppeteer page](https://pptr.dev/), `config` the whole configuration, `url` the URL of the stored page. | `{ match, matchTags }`: `match` is `true` if the page matches, and `matchTags` is an array of strings to store with it. The page matches if one plugin or one selector says so. A returned `true` is ignored. |
-| `onPageIsFetched(pageData)` | The links have their scores, and nothing is stored yet. `pageData` is the stored page as it was before, with the new `match`, `matchTags`, `language` and `links`. | Ignored. |
-| `setNewLink(previousDiscoveredPages)` | Before the choice of the next page. `previousDiscoveredPages` holds the stored pages that the last page links to. It is empty if the last page could not be loaded. | The full URL of the next page, or `null`. A page already crawled is crawled again: the plugin has to remember what it has returned. If several plugins return a URL, only one is used. |
+| `onPageIsFetched(pageData)` | The page is read, and nothing is stored yet. Not called for a page that failed or was skipped. `pageData` is the stored page as it was before, with the new `match`, `matchTags`, `language` and `links`. | Ignored. |
+| `setNewLink(previousDiscoveredPages)` | Before the choice of the next page, but not for the first one if `start` or a stored page is available. `previousDiscoveredPages` holds the stored pages that the last page links to. It is empty if the last page was not read. | The full URL of the next page, or `null`. A page already crawled is crawled again: the plugin has to remember what it has returned. A page given up after 5 tries, or taken by another crawler, is ignored. If several plugins return a URL, only one is used. |
 | `onNewLink(newPage)` | The next page is chosen. `newPage` is the stored page, or `null` if there is none left. | Ignored. |
-| `onStop()` | The crawler stops, and its browser is still open. The process is killed after `crawlerProcessExitWait`. | Ignored. |
+| `onStop()` | The crawler stops, and its browser is still open. The process is killed after `crawlerProcessExitWait`, 2 seconds by default, even if `pluginTimeout` is longer. | Ignored. |
 
 A stored page has the fields listed in [Stored data](#stored-data), and `_id`. Each item of `links` is an object:
 
@@ -254,10 +268,10 @@ They extend [`ManagerPlugin`](src/lib/ManagerPlugin.js), and run in the process 
 
 | Hook | When |
 | --- | --- |
-| `onInit()` | The processes of the crawlers are started. |
-| `onStart()` | After `onInit`. |
+| `onInit()` | The database is ready, and no crawler is started yet. |
+| `onStart()` | The processes of the crawlers are started. |
 | `onStartCrawler(id, process)` | A crawler is started or replaced. `id` is its number, from 1, and `process` its Node.js [`ChildProcess`](https://nodejs.org/api/child_process.html). |
-| `onCrawlerUpdate(crawler)` | A crawler changes page or status. `crawler` holds `id`, `process`, `url`, `status` and `lastUpdate`, a timestamp in milliseconds. `status` is `initial`, `initialising`, `initialised`, `running`, `stopping` or `stopped`. |
+| `onCrawlerUpdate(crawler)` | A crawler starts, or changes page or status. `crawler` holds `id`, `process`, `url` (`null` before the first page), `status` and `lastUpdate`, a timestamp in milliseconds. `status` is `initial`, `initialising`, `initialised`, `running`, `stopping` or `stopped`. |
 
 ## Stored data
 
@@ -269,29 +283,58 @@ Fields of `pages`:
 | --- | --- |
 | `url` | URL of the link, unique. After a redirection, it is still the URL of the link. The fragment is removed, unless it starts with `#/` or `#!`. |
 | `domain` | Host name of the URL, subdomain included. |
-| `match` | `true` if the page matches. |
+| `match` | `true` if the page matched the last time it was read. |
 | `matchTags` | Tags of the selectors and of the plugins that matched. |
 | `language` | `lang` attribute of the page. |
-| `fetched` | `true` once the page is crawled. |
-| `fetchDate` | Date of the crawl. |
-| `fetchInterest` | Score of the link, without the score of its domain. |
+| `fetched` | `true` once the page is crawled, or skipped. |
+| `fetchDate` | Date when the page was read, `null` if it was not. |
+| `fetchInterest` | Score of the link, without the score of its domain. `0` for `start`, a search, or a URL given by a plugin. |
 | `claimedAt` | Date when a crawler took the page, `null` once it is done with it. |
-| `error` | `true` if all the attempts failed. The page is not tried again. |
-| `errorMessage` | Last error. |
+| `error` | `true` if the last try failed. |
+| `errorMessage` | Last error, at most 500 characters. `null` after a success. |
+| `nbTries` | Number of tries since the last success. The page is given up at 5. |
+| `retryDate` | A failed page is not tried again before this date. `null` if it is not waiting, or given up. |
 | `createdAt`, `updatedAt` | Date when the page was found, and date of its last crawl. |
 
-A page with `fetched: true` and no `fetchDate` was not read. For example, its host is unknown, its connection was refused, or it is a file to download. The HTTP status is not checked: a page that answers 404 is stored like any other.
+How to read the state of a page:
+
+| State | Fields |
+| --- | --- |
+| To crawl | `fetched: false`, `error: false` |
+| Read | `fetched: true`, with a `fetchDate` |
+| Skipped: a file to download, or a redirection to a refused host | `fetched: true`, `fetchDate: null` |
+| Failed, waiting for a new try | `fetched: false`, `error: true`, with a `retryDate` |
+| Given up | `fetched: false`, `error: true`, `nbTries: 5` |
+
+A page that answers 404, or any other 4xx status except 429, is read like any other. The searches are stored too, with the domain `duckduckgo.com`.
+
+To give new tries to the pages given up, for example after a long outage:
+
+```bash
+docker compose -f example/compose.yml exec mongo mongosh mongodb://crawler:password@localhost/webfinder --quiet --eval 'db.pages.updateMany({ nbTries: 5 }, { $set: { nbTries: 0 } })'
+```
 
 Fields of `domains`:
 
 | Field | Content |
 | --- | --- |
 | `domain` | Host name, unique. |
-| `nbFetch` | Number of pages crawled, or that failed after all the attempts. |
+| `nbFetch` | Number of pages read. |
+| `nbError` | Number of failures since the last page read. |
 | `score` | Last result of `domainScoreFunction`. |
 | `createdAt`, `updatedAt` | Dates of the first and of the last write of the domain. |
 
 A restart with the same database resumes the crawl with the pages left. To crawl again from the start, empty both collections.
+
+## What the log says
+
+| Message | Meaning |
+| --- | --- |
+| `page failed (try 1/5), next try after ...` | The page could not be loaded. The message gives the reason. |
+| `page failed (try 5/5), given up` | The page is not tried again. |
+| `page skipped: ...` | The link leads to a file to download, or to a refused host. |
+| `links to private hosts refused (option crawlPrivateHosts): ...` | Set this option to `true` if you want to follow them. |
+| `there is no page to crawl` | No page is left, or those left are waiting for a new try. The crawler exits, then starts again until it finds one. On a small site, this is the end of the crawl: stop webFinder. At the first run, it often means that `start` failed: correct the cause, then empty the database, or wait one hour. |
 
 ## Run the image without Compose
 
@@ -343,7 +386,7 @@ You need Node.js 24 or later, and Docker. Install the dependencies with `npm ci`
 | `npm run docker:dev:build` | Builds the development image again, after a change of the dependencies. |
 | `npm run docker:dev:down` | Removes the development containers and their database. |
 
-`docker:dev` loads two plugins that you can edit to try the hooks: `src/plugins/dev.PluginTest.js` and `src/managerPlugins/dev.PluginManagerTest.js`.
+`docker:dev` and `example/` publish the same port, so they cannot run together. `docker:dev` loads two plugins that you can edit to try the hooks: `src/plugins/dev.PluginTest.js` and `src/managerPlugins/dev.PluginManagerTest.js`.
 
 You can also run webFinder outside Docker, with `config.json` at the root of the repository, a MongoDB, and a Chrome or Chromium whose path is in `PUPPETEER_EXECUTABLE_PATH`:
 
@@ -363,11 +406,14 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 
 ## Known limits
 
-- DuckDuckGo answers a headless Chromium with a CAPTCHA, so its searches give no link. webFinder does not try to get around it. In practice, give enough start URLs, or a plugin with `setNewLink`.
-- When no page is left, a crawler exits, then starts again, until it finds one.
+- With `loop`, webFinder never ends by itself. When no page is left, its crawlers exit and start again until they find one.
+- Only the `<a>` links of the main document are read, not those of iframes, shadow DOM or SVG. The selectors do not look there either.
+- The selectors are tested once, about 500 ms after the load. For content that comes later, write a plugin whose `match` waits for it, within `pluginTimeout`.
+- An outage of more than about 4 hours gives up the pages tried during all that time.
+- A crawler that was killed keeps its page for about 4 minutes with the default options: `loopMaxTimeout`, `pluginTimeout`, `crawlerProcessExitWait`, twice `timeBetweenTwoFetch`, and 1 second. It also leaves its Chromium profile, a few megabytes, in the `/tmp` of the container.
+- A private host is recognized by its name only: a public name that leads to a private address is crawled, and so is a page that sends the browser elsewhere by itself.
+- There is no limit to the number of links stored per page.
 - With more domains than `mongoSampleSize`, a choice of the next page looks at a part of them, and can miss the best page or find none.
-- `domainWhitelist` only knows the two-part suffixes that start with `co` or `com`, such as `co.uk` or `com.au`: `example.org.uk` excludes nothing.
-- A crawler killed before it could stop leaves its Chromium profile, a few megabytes, in the `/tmp` of the container.
 - A database filled by an older version of webFinder is not supported: drop its `pages` and `domains` collections first.
 - The headless image takes about 1.1 GB on disk.
 
