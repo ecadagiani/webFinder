@@ -10,7 +10,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 WORKDIR /app
-COPY package.json package-lock.json .npmrc ./
 
 
 # A virtual screen, for a browser that is not headless
@@ -22,6 +21,7 @@ COPY docker/with-display.sh /usr/local/bin/with-display
 
 
 FROM display AS dev
+COPY package.json package-lock.json .npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY src ./src
 USER node
@@ -29,6 +29,7 @@ CMD ["with-display", "npm", "run", "start:dev"]
 
 
 FROM base AS dependencies
+COPY package.json package-lock.json .npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 
 
