@@ -22,8 +22,8 @@ const {
 } = require('./CrawlerLog');
 const {
     __tryToFetchPage,
-    __savePageError,
     __recoverBrowser,
+    __navigate,
     _fetchPageData,
     fetchPage,
 } = require('./CrawlerFetchPage');
@@ -54,8 +54,8 @@ class Crawler {
         this.logTime = logTime.bind(this);
         this.logTimeEnd = logTimeEnd.bind(this);
         this.__tryToFetchPage = __tryToFetchPage.bind(this);
-        this.__savePageError = __savePageError.bind(this);
         this.__recoverBrowser = __recoverBrowser.bind(this);
+        this.__navigate = __navigate.bind(this);
         this.fetchPage = fetchPage.bind(this);
         this._fetchPageData = _fetchPageData.bind(this);
         this.__getRandomSearchEngineUrl = __getRandomSearchEngineUrl.bind(this);
@@ -131,17 +131,19 @@ class Crawler {
 
     /**
      * Close everything, whatever the crawler is doing: the work in progress fails, and its page is released
+     * @param {Object} options
+     * @param {boolean} options.hasFailed - see MongoManager.close
      */
-    stop() {
-        this.__stopPromise ??= this.__close();
+    stop({ hasFailed = false } = {}) {
+        this.__stopPromise ??= this.__close(hasFailed);
         return this.__stopPromise;
     }
 
-    async __close() {
+    async __close(hasFailed) {
         this.__setStatus(Crawler.statusType.stopping);
         await this.__runPlugins('onStop');
         await this.closeBrowser();
-        if (this.mongoManager) await this.mongoManager.close();
+        if (this.mongoManager) await this.mongoManager.close({ hasFailed });
         this.__setStatus(Crawler.statusType.stopped);
     }
 

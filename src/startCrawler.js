@@ -12,7 +12,7 @@ async function startCrawler() {
 
     const crawler = new Crawler(loadConfig(), id);
     const stop = async (exitCode) => {
-        await crawler.stop();
+        await crawler.stop({ hasFailed: exitCode !== 0 });
         process.exit(exitCode);
     };
     process.on('SIGTERM', () => stop(0));

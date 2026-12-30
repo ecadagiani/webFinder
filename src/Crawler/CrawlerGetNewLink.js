@@ -44,11 +44,8 @@ async function __getNewPage(previousDiscoveredPages = []) {
     if (pluginNewUrl && !getDomain(pluginNewUrl)) {
         this.logError('A plugin gave an invalid url: ', pluginNewUrl);
     } else if (pluginNewUrl) {
-        // a plugin can ask for a page that is already fetched
-        const pluginPage = await this.mongoManager.insertAndClaimPage(
-            pluginNewUrl,
-            {},
-        );
+        const pluginPage =
+            await this.mongoManager.claimPluginPage(pluginNewUrl);
         if (pluginPage) {
             this.logDebug('new link resolved by plugin: ', pluginPage);
             return pluginPage;

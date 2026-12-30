@@ -4,19 +4,19 @@ const assert = require('node:assert/strict');
 const Crawler = require('../../src/Crawler/Crawler');
 
 describe('Crawler.__getNewPage', () => {
-    it('should first take the url of a plugin, even if it is already fetched', async (t) => {
+    it('should first take the url of a plugin', async (t) => {
         const crawler = new Crawler({}, 1);
         crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
         crawler.mongoManager = {
-            insertAndClaimPage: t.mock.fn(() => ({ url: 'plugin page' })),
+            claimPluginPage: t.mock.fn(() => ({ url: 'plugin page' })),
         };
 
         const page = await crawler.__getNewPage([]);
 
         assert.deepEqual(page, { url: 'plugin page' });
         assert.deepEqual(
-            crawler.mongoManager.insertAndClaimPage.mock.calls[0].arguments,
-            ['https://a.com/plugin', {}],
+            crawler.mongoManager.claimPluginPage.mock.calls[0].arguments,
+            ['https://a.com/plugin'],
         );
     });
 
@@ -25,24 +25,21 @@ describe('Crawler.__getNewPage', () => {
         crawler.logError = t.mock.fn();
         crawler.__plugins = [{ setNewLink: () => 'not a url' }];
         crawler.mongoManager = {
-            insertAndClaimPage: t.mock.fn(),
+            claimPluginPage: t.mock.fn(),
             claimPreviousPage: () => ({ url: 'previous page' }),
         };
 
         const page = await crawler.__getNewPage([]);
 
         assert.deepEqual(page, { url: 'previous page' });
-        assert.equal(
-            crawler.mongoManager.insertAndClaimPage.mock.callCount(),
-            0,
-        );
+        assert.equal(crawler.mongoManager.claimPluginPage.mock.callCount(), 0);
     });
 
     it('should ignore the url of a plugin that another crawler holds', async () => {
         const crawler = new Crawler({}, 1);
         crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
         crawler.mongoManager = {
-            insertAndClaimPage: () => null,
+            claimPluginPage: () => null,
             claimPreviousPage: () => ({ url: 'previous page' }),
         };
 

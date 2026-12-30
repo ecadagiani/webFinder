@@ -1,10 +1,9 @@
 const { chain, compact, get, uniq, head } = require('lodash');
 
-const {
-    basicNavigationErrorCode,
-    searchEngineDomain,
-} = require('../constants/crawlerconstants');
+const { searchEngineDomain } = require('../constants/crawlerconstants');
 const { calculInterestScore } = require('./calculInterest');
+const { getFailureOutcome, isTemporaryStatus } = require('./getFailureOutcome');
+const { getErrorText } = require('../lib/getErrorText');
 const { getHostsPattern } = require('../lib/hosts');
 const { wait, getUrlParts, getDomain, normalizeUrl } = require('../lib/tools');
 
@@ -78,6 +77,18 @@ function selectLinks(
         })
         .values()
         .value();
+}
+
+/**
+ * A page accepted by the options can redirect to a host that they refuse.
+ * A url of start or of a plugin is not filtered: its own host stays accepted.
+ * @return {string|null} the refused host
+ */
+function getRefusedRedirection(requestedUrl, finalUrl, { domainWhitelist }) {
+    const excludedHosts = getHostsPattern(domainWhitelist);
+    const finalHost = getDomain(finalUrl);
+    if (excludedHosts.test(getDomain(requestedUrl))) return null;
+    return excludedHosts.test(finalHost) ? finalHost : null;
 }
 
 async function checkSearchSelectors(page, { searchSelectors }) {
@@ -155,61 +166,39 @@ async function _fetchPageData(url) {
 async function __tryToFetchPage(page, errorCount = 0) {
     if (this.isStopping) return [];
 
-    let fetchedPages = [];
     try {
-        fetchedPages = await this.fetchPage(page);
+        return await this.fetchPage(page);
     } catch (err) {
         // the error comes from the browser, closed by the stop
         if (this.isStopping) return [];
 
         if (this.config.throwError) throw err;
 
-        if (err.code === 6001) {
-            // Domain recovery failed: another attempt would find the same links
-            this.logError(`error on fetch - ${err.message}`);
-            await this.__savePageError(page, err);
+        const message = getErrorText(err);
+        const outcome = getFailureOutcome(err, this.browser.connected);
+        if (outcome === 'skip') {
+            this.log(`page skipped: download - ${page.url}`);
+            await this.mongoManager.saveSkippedPage(page);
             return [];
         }
+        if (outcome === 'retry') {
+            this.logError(`error on fetch (${errorCount + 1}) - ${message}`);
+            // also after the last attempt: the next page needs a working browser
+            await this.__recoverBrowser(errorCount);
 
-        if (
-            err.isNavigationError &&
-            this.browser.connected &&
-            Object.values(basicNavigationErrorCode).some((errorCode) =>
-                err.message.includes(errorCode),
-            )
-        ) {
-            await this.mongoManager.updatePage(
-                { url: page.url },
-                { fetched: true, fetchDate: null, claimedAt: null },
-            );
-            return [];
+            if (errorCount < this.config.maxErrorFetchPage - 1)
+                return this.__tryToFetchPage(page, errorCount + 1);
         }
 
-        this.logError(`error on fetch (${errorCount + 1}) - ${err.message}`);
-        // also after the last attempt: the next page needs a working browser
-        await this.__recoverBrowser(errorCount);
-
-        if (errorCount < this.config.maxErrorFetchPage - 1)
-            return await this.__tryToFetchPage(page, errorCount + 1);
-
-        await this.__savePageError(page, err);
+        const retryDate = await this.mongoManager.saveFailedPage(page, message);
+        const nextTry = retryDate
+            ? `next try after ${retryDate.toISOString()}`
+            : 'given up';
+        this.logError(
+            `page failed (try ${page.nbTries}), ${nextTry} - ${message} - ${page.url}`,
+        );
+        return [];
     }
-    return fetchedPages || [];
-}
-
-async function __savePageError(page, err) {
-    await this.mongoManager.updatePage(
-        { url: page.url },
-        {
-            fetched: false,
-            fetchDate: null,
-            error: true,
-            errorMessage: err.toString(),
-            claimedAt: null,
-        },
-        // is mandatory to add one to domain, to avoid to crawl bugged domain indefinitely
-        { addOneToDomain: true },
-    );
 }
 
 async function __recoverBrowser(errorCount) {
@@ -231,28 +220,53 @@ async function __recoverBrowser(errorCount) {
     await this.initPage();
 }
 
+/**
+ * Load a page in the browser
+ * @throws {Error} with isNavigationError, and httpStatus when the server answers with a temporary error
+ */
+async function __navigate(url) {
+    let response;
+    try {
+        response = await this.page.goto(url, {
+            waitUntil: ['load', 'domcontentloaded'],
+            timeout: this.config.waitForPageLoadTimeout,
+        });
+    } catch (err) {
+        err.isNavigationError = true;
+        throw err;
+    }
+    const httpStatus = response?.status();
+    if (isTemporaryStatus(httpStatus))
+        throw Object.assign(new Error(`HTTP status ${httpStatus}`), {
+            isNavigationError: true,
+            httpStatus,
+        });
+}
+
 async function fetchPage(page) {
     // access to the page and set page fetching
     await this.__runPlugins('onFetchPage', page);
 
     this.logTime('time to navigate');
-    try {
-        await this.page.goto(page.url, {
-            waitUntil: ['load', 'domcontentloaded'],
-            timeout: this.config.waitForPageLoadTimeout,
-        });
-    } catch (err) {
-        // tells an unreachable page from a failure of the database, whose message can look the same
-        err.isNavigationError = true;
-        throw err;
+    await this.__navigate(page.url);
+
+    const refusedHost = getRefusedRedirection(
+        page.url,
+        this.page.url(),
+        this.config,
+    );
+    if (refusedHost) {
+        this.log(`page skipped: redirected to ${refusedHost} - ${page.url}`);
+        await this.mongoManager.saveSkippedPage(page);
+        return [];
     }
 
     if (this.config.waitForBodyAppear) {
-        // wait for body appear (5sec max), and min 1 sec
         await Promise.all([
             this.page.waitForSelector('body', {
                 timeout: this.config.timeoutForBodyAppear,
             }),
+            // minimum, for the content added by the scripts of the page
             wait(500),
         ]);
     }
@@ -284,32 +298,14 @@ async function fetchPage(page) {
     // the links first: once the page is marked as fetched, nothing would find them again
     const discoveredPages = await Promise.all(
         links.map((link) =>
-            this.mongoManager.insertPage(
-                {
-                    url: link.href,
-                    domain: link.domain,
-                    fetchInterest: link.interestScore,
-                },
-                {
-                    saveDomain: true,
-                },
-            ),
+            this.mongoManager.insertPage({
+                url: link.href,
+                domain: link.domain,
+                fetchInterest: link.interestScore,
+            }),
         ),
     );
-
-    await this.mongoManager.updatePage(
-        { url: page.url },
-        {
-            ...pageData,
-            fetched: true,
-            fetchDate: Date.now(),
-            error: false,
-            claimedAt: null,
-        },
-        {
-            addOneToDomain: true,
-        },
-    );
+    await this.mongoManager.saveCrawledPage(page, pageData);
 
     this.logTimeEnd('time to save fetchData in mongo');
     return discoveredPages;
@@ -317,11 +313,12 @@ async function fetchPage(page) {
 
 module.exports = {
     __tryToFetchPage,
-    __savePageError,
     __recoverBrowser,
+    __navigate,
     fetchPage,
     _fetchPageData,
     selectLinks,
+    getRefusedRedirection,
     mergeMatches,
     shouldRestartBrowser,
 };
