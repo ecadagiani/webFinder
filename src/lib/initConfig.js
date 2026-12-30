@@ -1,6 +1,14 @@
 const { concat, chain } = require('lodash');
 const { searchEngineDomain } = require('../constants/crawlerconstants');
 
+/**
+ * Puppeteer renamed ignoreHTTPSErrors to acceptInsecureCerts: keep the value of older user configs
+ */
+function renameIgnoreHTTPSErrors({ ignoreHTTPSErrors, ...browserOptions }) {
+    if (ignoreHTTPSErrors === undefined) return browserOptions;
+    return { acceptInsecureCerts: ignoreHTTPSErrors, ...browserOptions };
+}
+
 function initConfig(userConfig, defaultConfig) {
     const config = {
         ...defaultConfig,
@@ -11,7 +19,7 @@ function initConfig(userConfig, defaultConfig) {
         },
         browserOptions: {
             ...defaultConfig.browserOptions,
-            ...(userConfig.browserOptions || {}),
+            ...renameIgnoreHTTPSErrors(userConfig.browserOptions || {}),
         },
     };
 

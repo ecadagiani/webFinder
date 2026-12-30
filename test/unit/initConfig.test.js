@@ -68,6 +68,32 @@ describe('initConfig', () => {
         ]);
     });
 
+    it('should use ignoreHTTPSErrors of the user as acceptInsecureCerts', () => {
+        const config = initConfig(
+            { browserOptions: { ignoreHTTPSErrors: false } },
+            { browserOptions: { acceptInsecureCerts: true, headless: true } },
+        );
+
+        assert.deepEqual(config.browserOptions, {
+            acceptInsecureCerts: false,
+            headless: true,
+        });
+    });
+
+    it('should prefer acceptInsecureCerts of the user to ignoreHTTPSErrors', () => {
+        const config = initConfig(
+            {
+                browserOptions: {
+                    ignoreHTTPSErrors: false,
+                    acceptInsecureCerts: true,
+                },
+            },
+            { browserOptions: { acceptInsecureCerts: false } },
+        );
+
+        assert.deepEqual(config.browserOptions, { acceptInsecureCerts: true });
+    });
+
     it('should turn domainScoreFunction into a function', () => {
         const config = initConfig(
             { domainScoreFunction: '(domain, nbFetch) => nbFetch * -5' },
