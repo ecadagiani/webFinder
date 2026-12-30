@@ -33,8 +33,8 @@ services:
             mongo:
                 condition: service_healthy
         # Chromium isolates web pages in user, PID and network namespaces, which Docker's default
-        # seccomp profile refuses. This one allows them, and otherwise allows no more than the
-        # default: no need for SYS_ADMIN, nor for any other capability.
+        # seccomp profile refuses. This one allows them and chroot, which the sandbox also uses, and
+        # otherwise no more than the default: no need for SYS_ADMIN, nor for any other capability.
         cap_drop:
             - ALL
         security_opt:

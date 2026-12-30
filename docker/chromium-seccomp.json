@@ -3,7 +3,7 @@
     "defaultErrnoRet": 1,
     "syscalls": [
         {
-            "comment": "System calls that need no privilege",
+            "comment": "System calls that need no privilege. Reference: Docker's default profile (moby/profiles, seccomp/v0.3.0). Left out, because Chromium, Node and Xvfb do not need them: personality, mq_*, msg*, statmount, listmount, name_to_handle_at, *xattrat, adjtimex, clock_adjtime, fanotify_mark, remap_file_pages, and the calls specific to 32-bit programs or to one architecture. Before adding a newer call: runc answers ENOSYS, which programs handle, above the highest listed number that it knows (at most 462, mseal), but EPERM for an unlisted call below it. So add 463 to 466 (*xattrat) together. To diagnose a refused call: try a temporary override with seccomp=unconfined, then set defaultAction to SCMP_ACT_LOG and read the call numbers in the kernel log (type=1326).",
             "names": [
                 "accept",
                 "accept4",
