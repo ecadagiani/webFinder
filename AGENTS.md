@@ -1,0 +1,30 @@
+# webFinder
+
+Configurable web crawler. From start URLs, it follows the links with the best score in Chromium, and marks in MongoDB the pages that match CSS selectors or a plugin.
+
+[README.md](README.md) describes the options, the plugin hooks, the choice of the next page, the stored fields, and the known limits. Read the section of what you change, and update it in the same change.
+
+## Checks
+
+- After every change: `npm run lint`, `npm run format:check` (`npm run format` repairs it), and `npm test`. One file: `node --test test/unit/<file>`.
+- After a change in `src/mongo/`: `npm run test:integration` too. It starts its own MongoDB container.
+- After any change in `src/`, a default option included, and after a change to the dependencies or the Docker files: `npm run test:e2e`. It builds the image and crawls a local site.
+
+No test and no check loads a third-party site. Do not start `example/` or `npm run docker:dev` to check a change: they crawl the real web.
+
+## Invariants and pitfalls
+
+- Each crawler is a separate process, with its own Chromium and its own instance of the plugins. What crawlers share goes through MongoDB.
+- MongoDB is also the queue. A crawler claims a page with an atomic update (`claimPage` in `src/mongo/MongoManager.js`) before it loads it. A new way to choose a page must go through this claim, or two crawlers load the same page.
+- The functions of `src/Crawler/Crawler*.js` use `this`: a new one works only once it is bound in the constructor of `Crawler`.
+- When no stored page scores high enough, the crawler queries DuckDuckGo by itself. A local start URL is not enough to keep a test off the web: run it on a Docker network with `internal: true`, as `test/e2e/compose.yml` does.
+- Scores include a random number, 0 to 2 by default. In a test that expects a score or an order, set `min` and `max` of `interestRandRange` to 0.
+- The parameters and the result of a hook are documented in places to change together with the call in `src/Crawler/` or `src/Manager.js`: `src/lib/CrawlerPlugin.js`, `src/plugins/dev.PluginTest.js`, `example/Plugin.js`, and the README. For a manager hook: `src/lib/ManagerPlugin.js`, `src/managerPlugins/dev.PluginManagerTest.js`, and the README.
+- Keep the project in CommonJS: plugins written by users are loaded with `require`.
+- `puppeteer-core` downloads no browser. It launches the one of `PUPPETEER_EXECUTABLE_PATH`, which the image sets to Debian's Chromium.
+- `.npmrc` sets `ignore-scripts`, which also skips the `pre*` and `post*` scripts of `package.json`, and `min-release-age=7`, which hides the versions published less than 7 days ago.
+
+## Limits
+
+- Do not commit a `config.json` of your own: it holds the password of a database. The ones of `example/` and `test/e2e/` only hold the password of a throwaway container.
+- The files of `.claude/`, `.cursor/` and `.github/` that Git does not track are generated: edit their source in the maintainer's `agent-config` repository, not the files here. `AGENTS.md` is written by hand.
