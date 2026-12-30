@@ -2,6 +2,8 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
+    // generated instructions for AI agents, which Git ignores
+    { ignores: ['.claude/', '.cursor/', '.github/'] },
     js.configs.recommended,
     {
         languageOptions: {
