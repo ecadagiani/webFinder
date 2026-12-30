@@ -118,8 +118,10 @@ describe('Crawl of a site by one crawler', () => {
         const { fetched, error } = pages.find(
             ({ url }) => url === 'http://alpha.test/download',
         );
+        // Chromium writes ~/Downloads/attachment.bin, and in some modes a *.crdownload first
         const savedFiles = await stack.execInWebFinder(
-            'find / -name "attachment.bin*" -not -path "/proc/*" 2> /dev/null || true',
+            `find / \\( -path "/home/node/Downloads/*" -o -name "*.crdownload" -o -name "attachment.bin*" \\) \\
+                -not -path "/proc/*" 2> /dev/null || true`,
         );
 
         assert.deepEqual({ fetched, error }, { fetched: true, error: false });
