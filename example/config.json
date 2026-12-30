@@ -10,13 +10,11 @@
     },
     "waitForPageLoadTimeout": 15000,
     "interestMinimumScoreToContinue": -10,
-    "interestMinimumScoreToFetchDb": -50,
     "interestRandRange": {
         "min": 0,
         "max": 10
     },
     "browserLanguage": "en-US",
     "interestTag": ["react", "dev"],
-    "searchTags": ["react", "dev", "dom", "npm", "web"],
-    "maxCombinationSearchTags": 3
+    "searchTags": []
 }
