@@ -192,23 +192,81 @@ describe('Crawler.__tryToFetchPage', () => {
         );
     });
 
-    it('should set no fetchDate when the navigation fails', async (t) => {
+    it('should mark an unreachable page as fetched, without fetchDate', async (t) => {
         const crawler = new Crawler({}, 1);
         crawler.browser = { connected: true };
-        crawler.fetchPage = t.mock.fn(() =>
-            Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED')),
-        );
+        crawler.page = {
+            goto: t.mock.fn(() =>
+                Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED')),
+            ),
+        };
         crawler.mongoManager = { updatePage: t.mock.fn() };
 
         await crawler.__tryToFetchPage({ url: 'https://a.com/' });
 
-        assert.equal(crawler.fetchPage.mock.callCount(), 1);
+        assert.equal(crawler.page.goto.mock.callCount(), 1);
         assert.deepEqual(
             crawler.mongoManager.updatePage.mock.calls[0].arguments,
             [
                 { url: 'https://a.com/' },
                 { fetched: true, fetchDate: null, claimedAt: null },
             ],
+        );
+    });
+
+    it('should not take a refused MongoDB connection for an unreachable page', async (t) => {
+        const crawler = new Crawler(
+            { waitForBodyAppear: false, maxErrorFetchPage: 1 },
+            1,
+        );
+        crawler.logError = t.mock.fn();
+        crawler.browser = { connected: true };
+        crawler.page = { goto: t.mock.fn() };
+        crawler.__recoverBrowser = t.mock.fn();
+        crawler._fetchPageData = () => ({
+            links: [{ href: 'https://a.com/1', domain: 'a.com', texts: [] }],
+        });
+        crawler.mongoManager = {
+            insertPage: () =>
+                Promise.reject(
+                    new Error('connect ECONNREFUSED 127.0.0.1:27017'),
+                ),
+            updatePage: t.mock.fn(),
+        };
+
+        await crawler.__tryToFetchPage({ url: 'https://a.com/' });
+
+        assert.equal(crawler.mongoManager.updatePage.mock.callCount(), 1);
+        assert.deepEqual(
+            crawler.mongoManager.updatePage.mock.calls[0].arguments[1],
+            {
+                fetched: false,
+                fetchDate: null,
+                error: true,
+                errorMessage: 'Error: connect ECONNREFUSED 127.0.0.1:27017',
+                claimedAt: null,
+            },
+        );
+    });
+
+    it('should not take a net error raised after the navigation for an unreachable page', async (t) => {
+        const crawler = new Crawler(
+            { waitForBodyAppear: false, maxErrorFetchPage: 1 },
+            1,
+        );
+        crawler.logError = t.mock.fn();
+        crawler.browser = { connected: true };
+        crawler.page = { goto: t.mock.fn() };
+        crawler.__recoverBrowser = t.mock.fn();
+        crawler._fetchPageData = () =>
+            Promise.reject(new Error('net::ERR_CONNECTION_REFUSED'));
+        crawler.mongoManager = { updatePage: t.mock.fn() };
+
+        await crawler.__tryToFetchPage({ url: 'https://a.com/' });
+
+        assert.equal(
+            crawler.mongoManager.updatePage.mock.calls[0].arguments[1].error,
+            true,
         );
     });
 

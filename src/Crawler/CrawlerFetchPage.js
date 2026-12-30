@@ -175,6 +175,7 @@ async function __tryToFetchPage(page, errorCount = 0) {
         }
 
         if (
+            err.isNavigationError &&
             this.browser.connected &&
             Object.values(basicNavigationErrorCode).some((errorCode) =>
                 err.message.includes(errorCode),
@@ -238,10 +239,16 @@ async function fetchPage(page) {
     await this.__runPlugins('onFetchPage', page);
 
     this.logTime('time to navigate');
-    await this.page.goto(page.url, {
-        waitUntil: ['load', 'domcontentloaded'],
-        timeout: this.config.waitForPageLoadTimeout,
-    });
+    try {
+        await this.page.goto(page.url, {
+            waitUntil: ['load', 'domcontentloaded'],
+            timeout: this.config.waitForPageLoadTimeout,
+        });
+    } catch (err) {
+        // tells an unreachable page from a failure of the database, whose message can look the same
+        err.isNavigationError = true;
+        throw err;
+    }
 
     if (this.config.waitForBodyAppear) {
         // wait for body appear (5sec max), and min 1 sec
