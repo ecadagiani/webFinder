@@ -1,5 +1,8 @@
 {
     "tabWidth": 4,
     "singleQuote": true,
-    "overrides": [{ "files": "package.json", "options": { "tabWidth": 2 } }]
+    "overrides": [
+        { "files": "package.json", "options": { "tabWidth": 2 } },
+        { "files": "*.md", "options": { "proseWrap": "never" } }
+    ]
 }

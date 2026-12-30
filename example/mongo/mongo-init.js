@@ -1,9 +1,5 @@
-db.createUser(
-    {
-        user: "crawler",
-        pwd: "password",
-        roles: [
-            "readWrite"
-        ]
-    }
-);
+db.createUser({
+    user: 'crawler',
+    pwd: 'password',
+    roles: ['readWrite'],
+});

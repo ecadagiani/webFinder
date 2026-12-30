@@ -3,7 +3,12 @@
     "throwError": false,
     "loop": true,
     "nbCrawler": 3,
-    "start": "https://react.dev/",
+    "start": [
+        "https://react.dev/",
+        "https://react.dev/learn",
+        "https://react.dev/reference/react"
+    ],
+    "searchTags": [],
     "searchSelectors": [
         {
             "tag": "root",
@@ -13,7 +18,6 @@
     "interestLanguageImpact": 0,
     "uninterestLanguageImpact": 0,
     "interestMinimumScoreToContinue": 0,
-    "interestMinimumScoreToFetchDb": 5,
     "interestRandRange": { "min": 0, "max": 10 },
     "mongo": {
         "host": "mongo",
