@@ -2,8 +2,6 @@ const { template, find, sampleSize } = require('lodash');
 const { getRndInteger, getDomain } = require('../lib/tools');
 const { searchEngineUrl } = require('../constants/crawlerconstants');
 
-const SEARCH_ENGINE_REFETCH_DELAY = 15 * 24 * 60 * 60 * 1000;
-
 async function __tryToGetNewPage(previousDiscoveredPages = [], errorCount = 0) {
     if (this.isStopping) return null;
 
@@ -79,19 +77,9 @@ async function __getNewPage(previousDiscoveredPages = []) {
     }
 
     /* process by SEARCH ENGINE -------------------- */
-    // if this search was never fetched, or if it was fetched more than 15 days ago
-    const searchEnginePage = await this.mongoManager.insertAndClaimPage(
+    // null if this search was crawled recently
+    const searchEnginePage = await this.mongoManager.claimSearchPage(
         this.__getRandomSearchEngineUrl(),
-        {
-            $or: [
-                { fetched: false, error: false },
-                {
-                    fetchDate: {
-                        $lt: new Date(Date.now() - SEARCH_ENGINE_REFETCH_DELAY),
-                    },
-                },
-            ],
-        },
     );
     if (searchEnginePage) {
         this.logDebug('New link resolved by search link: ', searchEnginePage);

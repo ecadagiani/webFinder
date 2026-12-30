@@ -22,6 +22,7 @@ const {
 } = require('./CrawlerLog');
 const {
     __tryToFetchPage,
+    __savePageError,
     __recoverBrowser,
     _fetchPageData,
     fetchPage,
@@ -53,6 +54,7 @@ class Crawler {
         this.logTime = logTime.bind(this);
         this.logTimeEnd = logTimeEnd.bind(this);
         this.__tryToFetchPage = __tryToFetchPage.bind(this);
+        this.__savePageError = __savePageError.bind(this);
         this.__recoverBrowser = __recoverBrowser.bind(this);
         this.fetchPage = fetchPage.bind(this);
         this._fetchPageData = _fetchPageData.bind(this);
@@ -197,6 +199,7 @@ class Crawler {
         );
         return (
             startPage ||
+            // resume: __getNewPage would ask the search engine before the known pages of low score
             (await this.mongoManager.claimBestPage()) ||
             (await this.__getNewPage())
         );

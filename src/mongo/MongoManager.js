@@ -3,11 +3,32 @@ const { head, get } = require('lodash');
 const PageSchema = require('./PageSchema');
 const DomainSchema = require('./DomainSchema');
 const { getMongoUri } = require('./getMongoUri');
-const { wait, getDomain } = require('../lib/tools');
+const { getClaimDuration } = require('./getClaimDuration');
+const { wait, getDomain, normalizeUrl } = require('../lib/tools');
 
 const DUPLICATE_KEY = 11000;
 
+const HOUR = 60 * 60 * 1000;
+
 const notCrawled = { fetched: false, error: false };
+
+/**
+ * Filter of a search engine page to crawl, for the first time or again.
+ * A failed page has no fetchDate: it is tried again after one hour, not at once,
+ * otherwise a dead search engine would hide the known pages of low score.
+ */
+function getSearchPageCondition() {
+    return {
+        $or: [
+            notCrawled,
+            { fetchDate: { $lt: new Date(Date.now() - 15 * 24 * HOUR) } },
+            {
+                fetchDate: null,
+                updatedAt: { $lt: new Date(Date.now() - HOUR) },
+            },
+        ],
+    };
+}
 
 /**
  * Two concurrent upserts of the same key can both try to insert: the loser gets a duplicate key error.
@@ -23,17 +44,10 @@ async function retryOnDuplicateKey(upsert) {
 }
 
 class MongoManager {
-    constructor(
-        { mongo, domainScoreFunction, debug, mongoSampleSize, loopMaxTimeout },
-        id,
-    ) {
-        this.config = {
-            ...mongo,
-            domainScoreFunction,
-            debug,
-            mongoSampleSize,
-            loopMaxTimeout,
-        };
+    constructor(config, id) {
+        const { mongo, domainScoreFunction, debug, mongoSampleSize } = config;
+        this.config = { ...mongo, domainScoreFunction, debug, mongoSampleSize };
+        this.__claimDuration = getClaimDuration(config);
         this.id = id;
         this.__connection = null;
         this.__PageModel = null;
@@ -186,8 +200,7 @@ class MongoManager {
             throw err;
         }
 
-        // same form as the links of a page: "https://example.com" becomes "https://example.com/"
-        const { href } = new URL(url);
+        const normalizedUrl = normalizeUrl(url);
 
         // before the page: a page without domain would never be selected
         if (saveDomain) await this.createOrUpdateDomain({ domain });
@@ -196,7 +209,7 @@ class MongoManager {
         const page = await retryOnDuplicateKey(() =>
             this.__PageModel
                 .findOneAndUpdate(
-                    { url: href },
+                    { url: normalizedUrl },
                     {
                         $setOnInsert: {
                             ...pageRest,
@@ -262,13 +275,10 @@ class MongoManager {
     }
 
     /**
-     * Filter of the pages that no crawler is working on. A crawler that gives no news for
-     * loopMaxTimeout is killed by the manager: after this delay, its claim is worth nothing.
+     * Filter of the pages that no crawler is working on
      */
     __withoutLiveClaim() {
-        const oldestLiveClaim = new Date(
-            Date.now() - this.config.loopMaxTimeout,
-        );
+        const oldestLiveClaim = new Date(Date.now() - this.__claimDuration);
         return { claimedAt: { $not: { $gt: oldestLiveClaim } } };
     }
 
@@ -280,11 +290,13 @@ class MongoManager {
      */
     async claimPage(_id, condition = notCrawled) {
         if (this.__closing) return null;
+        // the promise, not the page: close() must also release a claim that is still in progress
         this.__lastClaim = this.__PageModel
             .findOneAndUpdate(
                 { $and: [{ _id }, this.__withoutLiveClaim(), condition] },
                 { claimedAt: new Date() },
-                { returnDocument: 'after' },
+                // updatedAt stays the date of the last crawl
+                { returnDocument: 'after', timestamps: false },
             )
             .lean()
             .exec();
@@ -299,6 +311,13 @@ class MongoManager {
         return this.claimPage(_id, condition);
     }
 
+    /**
+     * Claim the page of a search, unless it was crawled recently
+     */
+    async claimSearchPage(url) {
+        return this.insertAndClaimPage(url, getSearchPageCondition());
+    }
+
     async __releaseLastClaim() {
         const page = await this.__lastClaim;
         if (!page) return;
@@ -306,6 +325,7 @@ class MongoManager {
         await this.__PageModel.updateOne(
             { _id: page._id, claimedAt: page.claimedAt },
             { claimedAt: null },
+            { timestamps: false },
         );
     }
 
@@ -430,7 +450,7 @@ class MongoManager {
                 },
             },
             ...(typeof minScore === 'number'
-                ? [{ $match: { score: { $gt: minScore } } }]
+                ? [{ $match: { score: { $gte: minScore } } }]
                 : []),
             {
                 $sort: {
