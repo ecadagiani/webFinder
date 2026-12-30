@@ -1,0 +1,6 @@
+# Added to compose.yml by the scenario of the plugins: the others run the image without any plugin
+services:
+    web_finder:
+        volumes:
+            - ./plugins:/app/src/plugins:ro
+            - ./managerPlugins:/app/src/managerPlugins:ro
