@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Odd</title>
+    </head>
+    <body>
+        <a href="/alert.html">Alert</a>
+        <a href="/leaving.html">Leaving</a>
+        <a href="/refresh.html">Refresh</a>
+        <a href="/returning.html">Returning</a>
+        <a href="/popup.html">Popup</a>
+        <a href="/popup-endless.html">Endless popup</a>
+        <a href="/popup-empty.html">Popup without content</a>
+        <a href="/late-excluded.html">Late redirection, excluded host</a>
+        <a href="/late-unknown.html">Late redirection, unknown host</a>
+        <a href="/svg-link.html">SVG link</a>
+        <a href="/drawing">Drawing</a>
+        <a href="/frames.html">Frames</a>
+        <a href="/app.html#/one">Application</a>
+        <a href="/moved">Moved</a>
+        <a href="/moved-busy">Moved, busy</a>
+        <a href="/busy">Busy</a>
+        <a href="/gone">Gone</a>
+        <a href="/empty-404.html">Missing</a>
+        <a href="/throws.html">Throws</a>
+        <a href="http://unknown.test/">Unknown host</a>
+
+        <h2>Crawled last</h2>
+        <a href="http://hang.test/">Last: a site that does not always answer</a>
+
+        <h2>Visibility</h2>
+        <a href="/fixed.html" style="position: fixed; top: 0; right: 0"
+            >Visible, fixed</a
+        >
+        <a href="/invisible.html" style="visibility: hidden">Invisible</a>
+
+        <h2>Private hosts</h2>
+        <a href="whatsapp://send?text=hello">Not a web page</a>
+        <a href="http://mongo:27017/">Last: single label</a>
+        <a href="http://localhost/">Last: loopback</a>
+        <a href="http://[::1]/">Last: loopback, IPv6</a>
+        <a href="http://192.168.1.1/">Last: private address</a>
+        <a href="http://169.254.169.254/">Last: link-local address</a>
+    </body>
+</html>

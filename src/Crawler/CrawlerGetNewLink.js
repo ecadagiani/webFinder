@@ -1,6 +1,16 @@
 const { template, find, sampleSize } = require('lodash');
 const { getRndInteger, getDomain } = require('../lib/tools');
-const { searchEngineUrl } = require('../constants/crawlerconstants');
+const { maxTries, searchEngineUrl } = require('../constants/crawlerconstants');
+
+/**
+ * Why a page asked by a plugin could not be claimed, for the logs
+ */
+function getRefusalReason({ nbTries, retryDate }) {
+    if (nbTries >= maxTries) return `no try left (${maxTries})`;
+    if (retryDate > new Date())
+        return `next try after ${retryDate.toISOString()}`;
+    return 'another crawler holds it';
+}
 
 async function __tryToGetNewPage(previousDiscoveredPages = [], errorCount = 0) {
     if (this.isStopping) return null;
@@ -44,15 +54,16 @@ async function __getNewPage(previousDiscoveredPages = []) {
     if (pluginNewUrl && !getDomain(pluginNewUrl)) {
         this.logError('A plugin gave an invalid url: ', pluginNewUrl);
     } else if (pluginNewUrl) {
-        // a plugin can ask for a page that is already fetched
-        const pluginPage = await this.mongoManager.insertAndClaimPage(
-            pluginNewUrl,
-            {},
-        );
+        const pluginPage =
+            await this.mongoManager.claimPluginPage(pluginNewUrl);
         if (pluginPage) {
             this.logDebug('new link resolved by plugin: ', pluginPage);
             return pluginPage;
         }
+        const refusedPage = await this.mongoManager.getPage(pluginNewUrl);
+        this.log(
+            `url of a plugin ignored: ${getRefusalReason(refusedPage)} - ${pluginNewUrl}`,
+        );
     }
 
     /* process by PREVIOUS PAGE -------------------- */
@@ -77,17 +88,19 @@ async function __getNewPage(previousDiscoveredPages = []) {
     }
 
     /* process by SEARCH ENGINE -------------------- */
-    // null if this search was fetched or has failed recently, or if another crawler holds it
-    const searchEnginePage = await this.mongoManager.claimSearchPage(
-        this.__getRandomSearchEngineUrl(),
-    );
+    // null if the search is off, if this one was fetched or has failed recently, or if another crawler holds it
+    const searchEnginePage =
+        this.config.searchTags.length > 0 &&
+        (await this.mongoManager.claimSearchPage(
+            this.__getRandomSearchEngineUrl(),
+        ));
     if (searchEnginePage) {
         this.logDebug('New link resolved by search link: ', searchEnginePage);
         return searchEnginePage;
     }
 
     /* process by PAGE FROM MONGO -------------------- */
-    // the search is refused (fetched or failed recently, or held by another crawler): we get link from mongo without decent score
+    // no search: we get link from mongo without decent score
     const anyPage = await this.mongoManager.claimBestPage();
     this.logDebug('New link resolved by page from mongo: ', anyPage);
     return anyPage;
@@ -114,7 +127,7 @@ function __getRandomSearchEngineUrl() {
     try {
         const compiled = template(searchEngineUrl);
         url = compiled({
-            query: resTags.join('+'),
+            query: resTags.map(encodeURIComponent).join('+'),
             language: searchEngineLanguage,
             offset,
         });

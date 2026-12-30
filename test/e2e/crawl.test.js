@@ -6,6 +6,7 @@ describe('Crawl of a site by one crawler', () => {
     const stack = useStack('crawl', {
         config: {
             start: 'http://alpha.test/',
+            browserLanguage: 'fr-FR',
             domainWhitelist: ['excluded.test'],
             searchSelectors: [
                 { tag: 'widget', selector: '#widget' },
@@ -81,6 +82,12 @@ describe('Crawl of a site by one crawler', () => {
             'http://alpha.test/login.html',
             'http://alpha.test/suite.html',
         ]);
+    });
+
+    it('should ask for the pages in browserLanguage', async () => {
+        const [{ language }] = await stack.getRequestDetails();
+
+        assert.match(language, /^fr-FR\b/);
     });
 
     it('should count the pages fetched in each domain', async () => {

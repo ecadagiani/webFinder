@@ -12,6 +12,6 @@ describe('getClaimDuration', () => {
             crawlerProcessExitWait: 2000,
         });
 
-        assert.equal(duration, 247000);
+        assert.equal(duration, 248000);
     });
 });

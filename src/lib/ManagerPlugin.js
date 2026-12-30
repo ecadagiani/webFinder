@@ -8,8 +8,14 @@ class ManagerPlugin {
         console.log(`[${date.toISOString()}] Manager - Plugin: `, ...texts);
     }
 
+    /**
+     * Before the crawlers start
+     */
     onInit() {}
 
+    /**
+     * Once the crawlers are started
+     */
     onStart() {}
 
     /**
@@ -31,8 +37,8 @@ module.exports = ManagerPlugin;
 /**
  * @typedef Crawler
  * @property {object} process - crawler node process
- * @property {string} id - crawler id
- * @property {string} url - crawler current url
+ * @property {number} id - crawler id, starts at 1
+ * @property {string|null} url - crawler current url, null before the first page
  * @property {string} status - crawler status
- * @property {Date} lastUpdate
+ * @property {number} lastUpdate - date of the last news of the crawler, in ms
  */

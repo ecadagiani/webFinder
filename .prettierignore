@@ -1,7 +1,1 @@
 package-lock.json
-# Its JSON example holds comments, which is invalid JSON
-README.md
-# Docker setup, maintained separately
-dev.config.json
-dev.mongo-init.js
-example/

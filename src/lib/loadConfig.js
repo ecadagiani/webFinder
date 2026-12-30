@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { checkConfig } = require('./checkConfig');
 const { getDomain } = require('./tools');
 
 const configPath = path.join(__dirname, '..', '..', 'config.json');
@@ -24,6 +25,7 @@ function loadConfig(filePath = configPath) {
         );
     }
     checkStart(config.start);
+    checkConfig(config);
     return config;
 }
 
