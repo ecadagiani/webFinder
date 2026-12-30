@@ -11,7 +11,7 @@ const { loadPlugins, runOwnerPlugins } = require('../lib/toolsPlugins');
 const { getLaunchOptions } = require('../lib/getLaunchOptions');
 const { wait, withTimeout, getStartUrl } = require('../lib/tools');
 const { initConfig } = require('../lib/initConfig');
-const { closePopup, closeDialog } = require('./popups');
+const { closeDialog } = require('./closeDialog');
 
 const {
     error,
@@ -49,7 +49,6 @@ class Crawler {
         this.__url = '';
         this.__plugins = [];
         this.__stopPromise = null;
-        this.__isOpeningTab = false;
 
         this.error = error.bind(this);
         this.logError = logError.bind(this);
@@ -101,19 +100,10 @@ class Crawler {
         this.browser = await puppeteer.launch(
             getLaunchOptions(this.config, process.env),
         );
-        // the windows opened by a page would run their scripts for ever, and could control the next pages
-        this.browser.on('targetcreated', (target) =>
-            closePopup(target, this.__isOpeningTab),
-        );
     }
 
     async initPage() {
-        this.__isOpeningTab = true;
-        try {
-            this.page = await this.browser.newPage();
-        } finally {
-            this.__isOpeningTab = false;
-        }
+        this.page = await this.browser.newPage();
         // a dialog blocks its page until it is closed
         this.page.on('dialog', closeDialog);
     }
@@ -138,15 +128,17 @@ class Crawler {
     }
 
     /**
-     * Take a new tab: the scripts of a page could cancel or replace the load of the next one
+     * Take a new tab, and close the others: the scripts of a page could cancel or replace the load of the
+     * next one, and the windows that it opens would run for ever
      */
     async renewPage() {
         const previousPage = this.page;
         try {
-            // before the close: a window opened by the closing page would pass for the new tab
+            // first: a browser with a screen ends with its last tab
             await this.initPage();
             if (!previousPage.isClosed())
                 await withTimeout(previousPage.close(), CLOSE_TIMEOUT);
+            await this.__closeOtherTabs();
         } catch (err) {
             if (this.isStopping) throw err;
             this.logError(
@@ -155,6 +147,27 @@ class Crawler {
             );
             await this.restartBrowser();
         }
+    }
+
+    /**
+     * With the protocol of the browser: puppeteer does not know the windows whose url gives no content
+     */
+    async __closeOtherTabs() {
+        const session = await this.page.createCDPSession();
+        const { targetInfo } = await session.send('Target.getTargetInfo');
+        const { targetInfos } = await session.send('Target.getTargets');
+        // settled: a window can close by itself in the meantime
+        await Promise.allSettled(
+            targetInfos
+                .filter(
+                    ({ type, targetId }) =>
+                        type === 'page' && targetId !== targetInfo.targetId,
+                )
+                .map(({ targetId }) =>
+                    session.send('Target.closeTarget', { targetId }),
+                ),
+        );
+        await session.detach();
     }
 
     /**

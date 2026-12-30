@@ -98,21 +98,44 @@ describe('Crawler.closeBrowser', () => {
     });
 });
 
-describe('Crawler.initPage', () => {
-    it('should tell its own tab from the windows of the pages', async (t) => {
+describe('Crawler.__closeOtherTabs', () => {
+    it('should close the windows of the pages, and keep its own tab', async (t) => {
         const crawler = new Crawler({}, 1);
-        const flags = [];
-        crawler.browser = {
-            newPage: async () => {
-                flags.push(crawler.__isOpeningTab);
-                return { on: t.mock.fn() };
-            },
+        const send = t.mock.fn(async () => ({
+            targetInfo: { targetId: 'own tab' },
+            targetInfos: [
+                { type: 'page', targetId: 'own tab' },
+                { type: 'page', targetId: 'popup' },
+                { type: 'worker', targetId: 'worker' },
+            ],
+        }));
+        crawler.page = {
+            createCDPSession: () => ({ send, detach: t.mock.fn() }),
         };
 
-        await crawler.initPage();
+        await crawler.__closeOtherTabs();
 
-        flags.push(crawler.__isOpeningTab);
-        assert.deepEqual(flags, [true, false]);
+        assert.deepEqual(
+            send.mock.calls.slice(2).map((call) => call.arguments),
+            [['Target.closeTarget', { targetId: 'popup' }]],
+        );
+    });
+
+    it('should ignore a window that has closed by itself', async (t) => {
+        const crawler = new Crawler({}, 1);
+        const send = t.mock.fn(async () => ({
+            targetInfo: { targetId: 'own tab' },
+            targetInfos: [{ type: 'page', targetId: 'popup' }],
+        }));
+        send.mock.mockImplementationOnce(
+            () => Promise.reject(new Error('No target with given id found')),
+            2,
+        );
+        crawler.page = {
+            createCDPSession: () => ({ send, detach: t.mock.fn() }),
+        };
+
+        await assert.doesNotReject(crawler.__closeOtherTabs());
     });
 });
 
@@ -125,16 +148,18 @@ describe('Crawler.renewPage', () => {
             close: async () => calls.push('close'),
         };
         crawler.initPage = async () => calls.push('open');
+        crawler.__closeOtherTabs = async () => calls.push('close others');
 
         await crawler.renewPage();
 
-        assert.deepEqual(calls, ['open', 'close']);
+        assert.deepEqual(calls, ['open', 'close', 'close others']);
     });
 
     it('should accept a tab closed by its page', async (t) => {
         const crawler = new Crawler({}, 1);
         crawler.page = { isClosed: () => true };
         crawler.initPage = t.mock.fn();
+        crawler.__closeOtherTabs = t.mock.fn();
         crawler.restartBrowser = t.mock.fn();
 
         await crawler.renewPage();
