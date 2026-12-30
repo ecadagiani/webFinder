@@ -4,12 +4,12 @@ const Schema = mongoose.Schema;
 
 const DomainSchema = new Schema(
     {
-        domain: { type: String, required: true, index: true },
-        score: { type: Number, default: 0, index: true },
-        nbFetch: { type: Number, default: 0, index: true },
+        domain: { type: String, required: true, unique: true },
+        score: { type: Number, default: 0 },
+        nbFetch: { type: Number, default: 0 },
     },
     {
-        autoIndex: false,
+        autoIndex: false, // MongoManager.init creates the indexes, to report their errors
         strict: true,
         minimize: true,
         versionKey: false,

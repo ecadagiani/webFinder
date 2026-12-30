@@ -42,3 +42,42 @@ describe('Crawler.__informManager', () => {
         assert.equal(process.send.mock.callCount(), 0);
     });
 });
+
+describe('Crawler.__setStatus', () => {
+    it('should send the new status to the manager', (t) => {
+        const { send, connected } = process;
+        t.after(() => {
+            process.send = send;
+            process.connected = connected;
+        });
+        process.send = t.mock.fn();
+        process.connected = true;
+        const crawler = new Crawler({}, 1);
+
+        crawler.__setStatus('running');
+
+        assert.equal(process.send.mock.callCount(), 1);
+        assert.equal(process.send.mock.calls[0].arguments[0].status, 'running');
+    });
+});
+
+describe('Crawler.__setUrl', () => {
+    it('should send the new url to the manager', (t) => {
+        const { send, connected } = process;
+        t.after(() => {
+            process.send = send;
+            process.connected = connected;
+        });
+        process.send = t.mock.fn();
+        process.connected = true;
+        const crawler = new Crawler({}, 1);
+
+        crawler.__setUrl('https://example.com/');
+
+        assert.equal(process.send.mock.callCount(), 1);
+        assert.equal(
+            process.send.mock.calls[0].arguments[0].url,
+            'https://example.com/',
+        );
+    });
+});

@@ -111,4 +111,55 @@ describe('initConfig', () => {
 
         assert.equal(config.domainScoreFunction('duckduckgo.com', 3), 0);
     });
+
+    it('should keep the default acceptInsecureCerts when the user sets no certificate option', () => {
+        const config = initConfig(
+            {},
+            { browserOptions: { acceptInsecureCerts: true } },
+        );
+
+        assert.deepEqual(config.browserOptions, { acceptInsecureCerts: true });
+    });
+
+    it('should use the default array when the user gives none', () => {
+        const config = initConfig(
+            {},
+            {
+                mergeDomainWhitelist: true,
+                domainWhitelist: ['libraryofbabel.info'],
+            },
+        );
+
+        assert.deepEqual(config.domainWhitelist, ['libraryofbabel.info']);
+    });
+
+    it('should keep an impact of 0', () => {
+        const config = initConfig(
+            { interestTag: [{ tag: 'react', impact: 0 }] },
+            { interestTagDefaultImpact: 1 },
+        );
+
+        assert.deepEqual(config.interestTag, [{ tag: 'react', impact: 0 }]);
+    });
+
+    it('should merge interestTagUrl when mergeInterestTagUrl is set', () => {
+        const config = initConfig(
+            { interestTagUrl: ['docs'], mergeInterestTagUrl: true },
+            { interestTagUrl: ['blog'], interestTagUrlDefaultImpact: 2 },
+        );
+
+        assert.deepEqual(config.interestTagUrl, [
+            { tag: 'docs', impact: 2 },
+            { tag: 'blog', impact: 2 },
+        ]);
+    });
+
+    it('should not merge interestTagUrl when mergeInterestTagUrl is false', () => {
+        const config = initConfig(
+            { interestTagUrl: ['docs'], mergeInterestTagUrl: false },
+            { interestTagUrl: ['blog'], interestTagUrlDefaultImpact: 2 },
+        );
+
+        assert.deepEqual(config.interestTagUrl, [{ tag: 'docs', impact: 2 }]);
+    });
 });

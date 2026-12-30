@@ -22,9 +22,15 @@ function calculInterestScore(url, domain, linkTexts, pageLanguage, config) {
     let score = 0;
 
     // language
-    if (interestLanguage.includes(pageLanguage))
-        score += interestLanguageImpact;
-    else score += uninterestLanguageImpact;
+    if (interestLanguage.length > 0) {
+        const isInteresting = interestLanguage.some(
+            (language) =>
+                language.toLowerCase() === pageLanguage?.toLowerCase(),
+        );
+        score += isInteresting
+            ? interestLanguageImpact
+            : uninterestLanguageImpact;
+    }
 
     // interestUrl
     score += calculTagsArrayScore(interestTagUrl, url);

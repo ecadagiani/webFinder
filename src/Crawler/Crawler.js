@@ -1,5 +1,4 @@
 const puppeteer = require('puppeteer-core');
-const { get } = require('lodash');
 
 const defaultConfig = require('../constants/defaultConfig');
 const {
@@ -9,7 +8,8 @@ const {
 
 const MongoManager = require('../mongo/MongoManager');
 const { loadPlugins, runPlugin } = require('../lib/toolsPlugins');
-const { wait, getExecutablePath } = require('../lib/tools');
+const { getLaunchOptions } = require('../lib/getLaunchOptions');
+const { wait, withTimeout, getStartUrl } = require('../lib/tools');
 const { initConfig } = require('../lib/initConfig');
 
 const {
@@ -22,6 +22,8 @@ const {
 } = require('./CrawlerLog');
 const {
     __tryToFetchPage,
+    __savePageError,
+    __recoverBrowser,
     _fetchPageData,
     fetchPage,
 } = require('./CrawlerFetchPage');
@@ -30,6 +32,8 @@ const {
     __tryToGetNewPage,
     __getNewPage,
 } = require('./CrawlerGetNewLink');
+
+const CLOSE_TIMEOUT = 1000;
 
 class Crawler {
     constructor(config, id) {
@@ -41,6 +45,7 @@ class Crawler {
         this.__status = Crawler.statusType.initial;
         this.__url = '';
         this.__plugins = [];
+        this.__stopPromise = null;
 
         this.error = error.bind(this);
         this.logError = logError.bind(this);
@@ -49,6 +54,8 @@ class Crawler {
         this.logTime = logTime.bind(this);
         this.logTimeEnd = logTimeEnd.bind(this);
         this.__tryToFetchPage = __tryToFetchPage.bind(this);
+        this.__savePageError = __savePageError.bind(this);
+        this.__recoverBrowser = __recoverBrowser.bind(this);
         this.fetchPage = fetchPage.bind(this);
         this._fetchPageData = _fetchPageData.bind(this);
         this.__getRandomSearchEngineUrl = __getRandomSearchEngineUrl.bind(this);
@@ -61,6 +68,10 @@ class Crawler {
 
     get status() {
         return this.__status;
+    }
+
+    get isStopping() {
+        return this.__stopPromise !== null;
     }
 
     async init() {
@@ -80,15 +91,9 @@ class Crawler {
     }
 
     async initBrowser() {
-        const browserOptions = {
-            args: [`--lang=${this.config.browserLanguage}`],
-            ...this.config.browserOptions,
-            executablePath: getExecutablePath(
-                this.config.browserOptions,
-                process.env,
-            ),
-        };
-        this.browser = await puppeteer.launch(browserOptions);
+        this.browser = await puppeteer.launch(
+            getLaunchOptions(this.config, process.env),
+        );
     }
 
     async initPage() {
@@ -96,95 +101,73 @@ class Crawler {
     }
 
     async closeBrowser() {
-        await this.closePage();
-
+        const { browser } = this;
+        this.page = null;
+        this.browser = null;
+        if (!browser) return;
         try {
-            if (this.browser && this.browser.connected)
-                await this.browser.close();
+            await withTimeout(browser.close(), CLOSE_TIMEOUT);
         } catch (err) {
             this.logError('an error occured in closeBrowser', err.message);
+            browser.process()?.kill('SIGKILL');
         }
-        delete this.browser;
-        this.browser = null;
     }
 
+    /**
+     * @return {Promise<boolean>} false when the browser does not answer
+     */
     async closePage() {
-        try {
-            if (this.page && !this.page.isClosed()) await this.page.close();
-        } catch (err) {
-            this.logError('an error occured in closePage', err.message);
-        }
-        delete this.page;
+        const { page } = this;
         this.page = null;
-    }
-
-    async closeMongoManager() {
+        if (!page || page.isClosed()) return true;
         try {
-            if (this.mongoManager) await this.mongoManager.close();
+            await withTimeout(page.close(), CLOSE_TIMEOUT);
+            return true;
         } catch (err) {
             this.logError('an error occured in closePage', err.message);
+            return false;
         }
-        delete this.mongoManager;
-        this.mongoManager = null;
     }
 
-    async stop() {
+    /**
+     * Close everything, whatever the crawler is doing: the work in progress fails, and its page is released
+     */
+    stop() {
+        this.__stopPromise ??= this.__close();
+        return this.__stopPromise;
+    }
+
+    async __close() {
         this.__setStatus(Crawler.statusType.stopping);
-        // eslint-disable-next-line no-async-promise-executor
-        await new Promise(async (resolve) => {
-            while (this.__status !== Crawler.statusType.stopped) {
-                await wait(50);
-            }
-            resolve();
-        });
-        return true;
+        await this.__runPlugins('onStop');
+        await this.closeBrowser();
+        if (this.mongoManager) await this.mongoManager.close();
+        this.__setStatus(Crawler.statusType.stopped);
     }
 
+    /**
+     * Crawl until the crawler is stopped, or only one page when the loop option is false
+     */
     async start() {
-        if (get(this.config, 'start')) {
-            this.__setStatus(Crawler.statusType.running);
-            await this.__runPlugins('onStart');
-            this.logDebug('get start url');
-            const startPage = await this.__getStartPage();
-            this.logDebug('start page getted:', startPage);
-            this.__loop(startPage);
-        } else
-            this.error(
-                'no start link in config - you can add "start": "mylink.com" to config file',
-            );
+        this.__setStatus(Crawler.statusType.running);
+        await this.__runPlugins('onStart');
+        this.logDebug('get start url');
+        const startPage = await this.__getStartPage();
+        this.logDebug('start page getted:', startPage);
+        await this.__loop(startPage);
     }
 
     /** ******* PRIVATE FUNCTION *********/
 
-    async __loop(page) {
-        let _page = page;
-        try {
-            let isFirstLoop = false;
-            while (
-                (this.config.loop || !isFirstLoop) &&
-                this.status !== Crawler.statusType.stopping &&
-                this.status !== Crawler.statusType.stopped
-            ) {
-                isFirstLoop = true;
-                // SECURITY check url
-                if (!_page) throw this.error('page is not valid', _page);
-
-                // CRAWL PAGE
-                _page = await this.__crawlPage(_page);
-            }
-            this.__stopNext();
-        } catch (err) {
-            this.logError('An error was occured in loop: ', err);
-            throw err;
-        }
+    async __loop(startPage) {
+        let page = startPage;
+        do {
+            if (!page) this.error('there is no page to crawl');
+            page = await this.__crawlPage(page);
+        } while (this.config.loop && !this.isStopping);
     }
 
     async __crawlPage(page) {
-        if (!page) {
-            this.logError('The crawler failed to find a valid url');
-            throw this.error('The crawler failed to find a valid url');
-        }
-
         this.__setUrl(page.url);
         const loopStart = performance.now();
         this.logTime('time to complete loop');
@@ -197,6 +180,7 @@ class Crawler {
         // get new link
         this.logTime('time to complete getNewPage');
         const newPage = await this.__tryToGetNewPage(fetchedPages);
+        if (this.isStopping) return null;
         await this.__runPlugins('onNewLink', newPage);
         this.logTimeEnd('time to complete getNewPage');
 
@@ -209,28 +193,16 @@ class Crawler {
         return newPage;
     }
 
-    async __stopNext() {
-        await this.__runPlugins('onStop');
-        await this.closeBrowser();
-        await this.closeMongoManager();
-        this.__setStatus(Crawler.statusType.stopped);
-    }
-
     async __getStartPage() {
-        const defaultUrl = Array.isArray(this.config.start)
-            ? this.config.start[this.id - 1]
-            : this.config.start;
-        let page;
-        const res = await this.mongoManager.getPage(defaultUrl);
-        if (res) {
-            page = await this.mongoManager.getNewLinkFromMongoPage();
-        } else {
-            page = await this.mongoManager.insertPage(
-                { url: defaultUrl },
-                { saveDomain: true },
-            );
-        }
-        return page;
+        const startPage = await this.mongoManager.insertAndClaimPage(
+            getStartUrl(this.config.start, this.id),
+        );
+        return (
+            startPage ||
+            // resume: __getNewPage would ask the search engine before the known pages of low score
+            (await this.mongoManager.claimBestPage()) ||
+            (await this.__getNewPage())
+        );
     }
 
     __setStatus(status) {

@@ -1,5 +1,7 @@
 const Crawler = require('./Crawler/Crawler');
-const config = require('../config.json');
+const { loadConfig } = require('./lib/loadConfig');
+
+const ORPHAN_EXIT_DELAY = 5000;
 
 async function startCrawler() {
     const args = process.argv.slice(2);
@@ -8,14 +10,33 @@ async function startCrawler() {
     }
     const id = Number(args[0]);
 
-    const crawler = new Crawler(config, id);
-    await crawler.init();
-    await crawler.start();
+    const crawler = new Crawler(loadConfig(), id);
+    const stop = async (exitCode) => {
+        await crawler.stop();
+        process.exit(exitCode);
+    };
+    process.on('SIGTERM', () => stop(0));
+    process.on('SIGINT', () => stop(0));
+    // the manager is dead: nothing else would stop this crawler, or kill it if it hangs
+    process.on('disconnect', () => {
+        setTimeout(() => process.exit(1), ORPHAN_EXIT_DELAY);
+        stop(0);
+    });
+
+    try {
+        await crawler.init();
+        await crawler.start();
+    } catch (err) {
+        // once the crawler is stopping, its work in progress is expected to fail
+        if (!crawler.isStopping) {
+            crawler.logError('The crawler failed: ', err);
+            await stop(1);
+        }
+    }
+    await stop(0);
 }
 
-// the manager is dead: without it, nothing would stop this crawler
-process.on('disconnect', () => process.exit());
-// listening to 'disconnect' keeps the process alive, but a stopped crawler must be able to exit
-process.channel?.unref();
-
-startCrawler();
+startCrawler().catch((err) => {
+    console.error(`The crawler cannot start: ${err.message}`);
+    process.exit(1);
+});

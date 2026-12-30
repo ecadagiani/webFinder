@@ -26,4 +26,10 @@ describe('getCrawlerUpdate', () => {
 
         assert.equal(update, null);
     });
+
+    it('should return null for a message of another type', () => {
+        const update = getCrawlerUpdate({ type: 'pluginStats', id: 1 });
+
+        assert.equal(update, null);
+    });
 });
