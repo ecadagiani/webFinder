@@ -53,71 +53,71 @@ describe('getHostsPattern', () => {
 });
 
 describe('isPrivateHost', () => {
-    it('should accept a loopback address', () => {
+    it('should tell that a loopback address is private', () => {
         assert.equal(isPrivateHost('127.0.0.1'), true);
     });
 
-    it('should accept an address of a home network', () => {
+    it('should tell that an address of a home network is private', () => {
         assert.equal(isPrivateHost('192.168.1.1'), true);
     });
 
-    it('should accept the address of the metadata of a cloud', () => {
+    it('should tell that the address of the metadata of a cloud is private', () => {
         assert.equal(isPrivateHost('169.254.169.254'), true);
     });
 
-    it('should accept the end of the range 172.16.0.0/12', () => {
+    it('should tell that the end of the range 172.16.0.0/12 is private', () => {
         assert.equal(isPrivateHost('172.31.255.255'), true);
     });
 
-    it('should accept the loopback address in IPv6', () => {
+    it('should tell that the loopback address in IPv6 is private', () => {
         assert.equal(isPrivateHost('[::1]'), true);
     });
 
-    it('should accept a private address written in IPv6', () => {
+    it('should tell that a private address written in IPv6 is private', () => {
         assert.equal(isPrivateHost('[::ffff:a00:1]'), true);
     });
 
-    it('should accept a unique local address in IPv6', () => {
+    it('should tell that a unique local address in IPv6 is private', () => {
         assert.equal(isPrivateHost('[fd12::1]'), true);
     });
 
-    it('should accept a link-local address in IPv6', () => {
+    it('should tell that a link-local address in IPv6 is private', () => {
         assert.equal(isPrivateHost('[fe80::1]'), true);
     });
 
-    it('should accept a name without dot', () => {
+    it('should tell that a name without dot is private', () => {
         assert.equal(isPrivateHost('mongo'), true);
     });
 
-    it('should accept a name without dot, written with its final dot', () => {
+    it('should tell that a name without dot, written with its final dot, is private', () => {
         assert.equal(isPrivateHost('mongo.'), true);
     });
 
-    it('should accept a name in .localhost', () => {
+    it('should tell that a name in .localhost is private', () => {
         assert.equal(isPrivateHost('app.localhost'), true);
     });
 
-    it('should accept a name in .internal', () => {
+    it('should tell that a name in .internal is private', () => {
         assert.equal(isPrivateHost('metadata.google.internal'), true);
     });
 
-    it('should refuse a public name', () => {
+    it('should tell that a public name is public', () => {
         assert.equal(isPrivateHost('example.com'), false);
     });
 
-    it('should refuse a public address', () => {
+    it('should tell that a public address is public', () => {
         assert.equal(isPrivateHost('8.8.8.8'), false);
     });
 
-    it('should refuse an address after the range 172.16.0.0/12', () => {
+    it('should tell that an address after the range 172.16.0.0/12 is public', () => {
         assert.equal(isPrivateHost('172.32.0.1'), false);
     });
 
-    it('should refuse a public address in IPv6', () => {
+    it('should tell that a public address in IPv6 is public', () => {
         assert.equal(isPrivateHost('[2606:4700::1111]'), false);
     });
 
-    it('should refuse a name that only starts like a private address', () => {
+    it('should tell that a name that only starts like a private address is public', () => {
         assert.equal(isPrivateHost('10.0.0.1.example.com'), false);
     });
 });

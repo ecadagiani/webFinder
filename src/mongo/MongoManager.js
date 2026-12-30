@@ -353,7 +353,8 @@ class MongoManager {
      * Counted now, and not at the end, to give up a page that crashes or blocks its crawler.
      * @param {ObjectId} _id
      * @param {Object} condition - mongo filter that the page must still match
-     * @return {Promise<Object|null>} null if the page is not available
+     * @return {Promise<Object|null>} the page as it was before the claim, except claimedAt and nbTries.
+     * null if it is not available.
      */
     async claimPage(_id, condition = getCrawlableCondition()) {
         if (this.__closing) return null;

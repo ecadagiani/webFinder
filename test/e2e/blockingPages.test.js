@@ -25,7 +25,7 @@ describe('Pages that block or crash the crawler', { concurrency: true }, () => {
             return page?.error && page;
         });
 
-    it('should give up a page whose script never ends', async () => {
+    it('should put off a page whose script never ends', async () => {
         const url = 'http://blocking.test/endless.html';
 
         assertFailedForNow(await waitForError(url));
@@ -42,7 +42,7 @@ describe('Pages that block or crash the crawler', { concurrency: true }, () => {
         assert.equal(await stack.countRequests(url), 1);
     });
 
-    it('should give up a page that throws null, and keep its crawler', async () => {
+    it('should put off a page that throws null, and keep its crawler', async () => {
         const url = 'http://blocking.test/throws-null.html';
 
         assertFailedForNow(await waitForError(url));

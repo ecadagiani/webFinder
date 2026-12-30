@@ -82,6 +82,23 @@ describe('Crawler.__setUrl', () => {
     });
 });
 
+describe('Crawler.init', () => {
+    it('should refuse an invalid selector before it uses the database', async (t) => {
+        const crawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
+        crawler.initBrowser = t.mock.fn();
+        crawler.initPage = t.mock.fn();
+        crawler.page = { evaluate: async () => 'div[' };
+
+        await assert.rejects(
+            crawler.init(),
+            /holds an invalid CSS selector: "div\["/,
+        );
+
+        assert.equal(crawler.mongoManager, null);
+    });
+});
+
 describe('Crawler.closeBrowser', () => {
     it('should kill a browser that cannot be closed', async (t) => {
         const kill = t.mock.fn();
