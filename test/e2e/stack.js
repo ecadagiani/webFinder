@@ -4,6 +4,7 @@ const { before, after, afterEach } = require('node:test');
 const path = require('node:path');
 const { promisify } = require('node:util');
 
+const { searchEngineDomain } = require('../../src/constants/crawlerconstants');
 const composeDownArgs = require('./composeDownArgs');
 const baseConfig = require('./config.json');
 
@@ -28,14 +29,21 @@ class Stack {
     }
 
     /**
-     * @return {Promise<string>} what the command writes, on both outputs
+     * @return {Promise<{stdout: string, stderr: string}>}
      */
-    async compose(...args) {
-        const { stdout, stderr } = await execFileAsync(
+    async execCompose(...args) {
+        return execFileAsync(
             'docker',
             ['compose', '--project-name', this.project, ...this.files, ...args],
             { env: this.env, maxBuffer: 50 * 1024 * 1024 },
         );
+    }
+
+    /**
+     * @return {Promise<string>} what the command writes, on both outputs
+     */
+    async compose(...args) {
+        const { stdout, stderr } = await this.execCompose(...args);
         return stdout + stderr;
     }
 
@@ -90,11 +98,10 @@ class Stack {
     }
 
     async query(expression) {
-        const { stdout } = await execFileAsync('docker', [
-            ...['compose', '--project-name', this.project, 'exec', '-T'],
-            ...['mongo', 'mongosh', '--quiet', MONGO_URI],
+        const { stdout } = await this.execCompose(
+            ...['exec', '-T', 'mongo', 'mongosh', '--quiet', MONGO_URI],
             ...['--eval', `JSON.stringify(${expression})`],
-        ]);
+        );
         return JSON.parse(stdout);
     }
 
@@ -118,19 +125,25 @@ class Stack {
     }
 
     /**
-     * A crawler only tries the search engine once it finds no page left
+     * A crawler only tries the search engine once it finds no page left:
+     * - interestMinimumScoreToFetchDb is -1000 in config.json, so every known page comes first;
+     * - the page of the search engine is then stored as fetched, without any content, only because
+     *   its name does not resolve on the internal network.
      */
     async waitForEndOfCrawl() {
         return this.waitFor('end of the crawl', async () =>
             this.query(
-                `db.pages.countDocuments({ domain: 'duckduckgo.com', fetched: true }) > 0
+                `db.pages.countDocuments({ domain: '${searchEngineDomain}', fetched: true }) > 0
                 && db.pages.countDocuments({ fetched: false }) === 0`,
             ),
         );
     }
 
     async execInWebFinder(command) {
-        return this.compose('exec', '-T', 'web_finder', 'sh', '-c', command);
+        const { stdout } = await this.execCompose(
+            ...['exec', '-T', 'web_finder', 'sh', '-c', command],
+        );
+        return stdout;
     }
 
     /**
@@ -153,6 +166,9 @@ class Stack {
         )?.pid;
     }
 
+    /**
+     * Main process of each browser: its children (zygote, GPU, renderers...) have a --type= argument
+     */
     async getBrowserPids() {
         const processes = await this.getProcesses();
         return processes

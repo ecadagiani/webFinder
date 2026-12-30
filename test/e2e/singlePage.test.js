@@ -1,5 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const { NB_PAGES } = require('./site/manyTest');
 const { useStack } = require('./stack');
 
 describe('Option loop: false', () => {
@@ -21,6 +22,6 @@ describe('Option loop: false', () => {
             'http://many.test/1.html',
         ]);
         // its links are stored for another run
-        assert.equal((await stack.getPages()).length, 20);
+        assert.equal((await stack.getPages()).length, NB_PAGES);
     });
 });

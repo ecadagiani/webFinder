@@ -4,7 +4,8 @@ const { readFile } = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 
-const NB_PAGES = 20;
+const { NB_PAGES } = require('./manyTest');
+
 const stuckOnce = new Set();
 
 function getPage(title, links = []) {
@@ -18,7 +19,6 @@ function sendHtml(response, html) {
 }
 
 const generatedSites = {
-    // /1.html to /20.html, each one linked to all the others
     'many.test': (url, response) => {
         const links = Array.from(
             { length: NB_PAGES },
