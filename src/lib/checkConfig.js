@@ -8,10 +8,19 @@ const isMinimumScore = (value) => value === null || Number.isFinite(value);
 const isStringArray = (value) =>
     Array.isArray(value) && value.every((item) => typeof item === 'string');
 
-const isDuration = (value) => Number.isFinite(value) && value >= 0;
-const isTimeLimit = (value) => Number.isFinite(value) && value > 0;
-const duration = ['a number of milliseconds', isDuration];
-const timeLimit = ['a number of milliseconds above 0', isTimeLimit];
+// Above it, the timers of Node.js end at once
+const maxDuration = 2 ** 31 - 1;
+const isDuration = (value) =>
+    Number.isFinite(value) && value >= 0 && value <= maxDuration;
+const isTimeLimit = (value) => isDuration(value) && value > 0;
+const duration = [
+    `a number of milliseconds, from 0 to ${maxDuration}`,
+    isDuration,
+];
+const timeLimit = [
+    `a number of milliseconds, above 0 and up to ${maxDuration}`,
+    isTimeLimit,
+];
 
 const isRandRange = (value) => {
     if (typeof value !== 'object') return false;
@@ -118,19 +127,23 @@ function checkTag(option, item) {
 }
 
 function checkDomainScoreFunction(source) {
-    let score;
+    let scores;
     try {
-        score = compileDomainScoreFunction(source)('example.com', 1);
+        const getScore = compileDomainScoreFunction(source);
+        // 0: a domain whose first page has failed
+        scores = [0, 1].map((nbFetch) => getScore('example.com', nbFetch));
     } catch (err) {
         throw new Error(
             `The option "domainScoreFunction" must be the source of a JavaScript function, such as "(domain, nbFetch) => nbFetch * -5": ${err.message}`,
             { cause: err },
         );
     }
-    if (typeof score !== 'number' || Number.isNaN(score))
-        throw new Error(
-            `The option "domainScoreFunction" must return a number, not ${score}`,
-        );
+    scores.forEach((score, nbFetch) => {
+        if (typeof score !== 'number' || Number.isNaN(score))
+            throw new Error(
+                `The option "domainScoreFunction" must return a number, not ${score}, for ${nbFetch} page(s) crawled`,
+            );
+    });
 }
 
 module.exports = { checkConfig };

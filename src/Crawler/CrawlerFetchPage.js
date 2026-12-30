@@ -84,14 +84,23 @@ function selectLinks(links, config) {
 }
 
 /**
+ * Chromium shows its own page in place of an error without content, or of an unreachable site
+ */
+function isBrowserUrl(url) {
+    return url.startsWith('chrome-error:');
+}
+
+/**
  * A page accepted by the options can redirect to a host that they refuse.
  * A url of start or of a plugin is not filtered: when its own host is refused, it can lead anywhere.
  * The private host of a start url is accepted, so its redirections are checked.
+ * The error page of Chromium is not a host: the page asked for led to an unreachable site.
  * @return {string|null} the refused host
  */
 function getRefusedRedirection(requestedUrl, finalUrl, config) {
     const isHostAccepted = getHostFilter(config);
     const finalHost = getDomain(finalUrl);
+    if (isBrowserUrl(finalUrl)) return null;
     if (!isHostAccepted(getDomain(requestedUrl))) return null;
     return isHostAccepted(finalHost) ? null : finalHost;
 }
@@ -246,7 +255,7 @@ async function __tryToFetchPage(page, errorCount = 0) {
         if (this.config.throwError) throw err;
 
         const message = getErrorText(err);
-        const outcome = getFailureOutcome(err, this.browser.connected);
+        const outcome = getFailureOutcome(err, this.browser?.connected);
         if (outcome === 'skip') {
             this.log(`page skipped: download - ${page.url}`);
             await this.mongoManager.saveSkippedPage(page);
@@ -274,7 +283,8 @@ async function __tryToFetchPage(page, errorCount = 0) {
 
 async function __recoverBrowser(errorCount) {
     const mustRestart = shouldRestartBrowser({
-        browserConnected: this.browser.connected,
+        // no browser at all: its last start has failed
+        browserConnected: this.browser?.connected,
         errorCount,
         maxErrorFetchPage: this.config.maxErrorFetchPage,
     });
@@ -348,17 +358,11 @@ async function fetchPage(page) {
 
     // from here, as the scripts of the page can also have left it
     const currentUrl = this.page.url();
-    // Chromium shows its own page in place of an error without content, or of an unreachable site
-    const isBrowserPage = currentUrl.startsWith('chrome-error:');
-    if (
-        !isBrowserPage &&
-        (await this.__skipRefusedRedirection(page, currentUrl))
-    )
-        return [];
+    if (await this.__skipRefusedRedirection(page, currentUrl)) return [];
 
     // fetch DOM data
     this.logTime('time to fetch page data');
-    const pageData = isBrowserPage
+    const pageData = isBrowserUrl(currentUrl)
         ? { match: false, matchTags: [], language: '', links: [] }
         : await this._fetchPageData(page.url);
     this.logTimeEnd('time to fetch page data');

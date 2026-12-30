@@ -209,42 +209,49 @@ describe('checkConfig', () => {
     it('should reject a timeBetweenTwoFetch that is a string', () => {
         assert.throws(() => checkConfig({ timeBetweenTwoFetch: '2000' }), {
             message:
-                'The option "timeBetweenTwoFetch" must be a number of milliseconds',
+                'The option "timeBetweenTwoFetch" must be a number of milliseconds, from 0 to 2147483647',
         });
     });
 
     it('should reject a negative crawlerProcessExitWait', () => {
         assert.throws(() => checkConfig({ crawlerProcessExitWait: -1 }), {
             message:
-                'The option "crawlerProcessExitWait" must be a number of milliseconds',
+                'The option "crawlerProcessExitWait" must be a number of milliseconds, from 0 to 2147483647',
         });
     });
 
     it('should reject a loopMaxTimeout of 0', () => {
         assert.throws(() => checkConfig({ loopMaxTimeout: 0 }), {
             message:
-                'The option "loopMaxTimeout" must be a number of milliseconds above 0',
+                'The option "loopMaxTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
         });
     });
 
     it('should reject a waitForPageLoadTimeout of 0', () => {
         assert.throws(() => checkConfig({ waitForPageLoadTimeout: 0 }), {
             message:
-                'The option "waitForPageLoadTimeout" must be a number of milliseconds above 0',
+                'The option "waitForPageLoadTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
         });
     });
 
     it('should reject a timeoutForBodyAppear that is a string', () => {
         assert.throws(() => checkConfig({ timeoutForBodyAppear: '5000' }), {
             message:
-                'The option "timeoutForBodyAppear" must be a number of milliseconds above 0',
+                'The option "timeoutForBodyAppear" must be a number of milliseconds, above 0 and up to 2147483647',
+        });
+    });
+
+    it('should reject a loopMaxTimeout that the timers of Node.js cannot hold', () => {
+        assert.throws(() => checkConfig({ loopMaxTimeout: 2 ** 31 }), {
+            message:
+                'The option "loopMaxTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
         });
     });
 
     it('should reject a pluginTimeout of null', () => {
         assert.throws(() => checkConfig({ pluginTimeout: null }), {
             message:
-                'The option "pluginTimeout" must be a number of milliseconds above 0',
+                'The option "pluginTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
         });
     });
 
@@ -281,8 +288,32 @@ describe('checkConfig', () => {
     it('should reject a domainScoreFunction that returns NaN', () => {
         assert.throws(() => checkConfig({ domainScoreFunction: '() => NaN' }), {
             message:
-                'The option "domainScoreFunction" must return a number, not NaN',
+                'The option "domainScoreFunction" must return a number, not NaN, for 0 page(s) crawled',
         });
+    });
+
+    it('should reject a domainScoreFunction that returns NaN for a domain without crawled page', () => {
+        assert.throws(
+            () =>
+                checkConfig({
+                    domainScoreFunction: '(d, n) => n * Math.log(n)',
+                }),
+            {
+                message:
+                    'The option "domainScoreFunction" must return a number, not NaN, for 0 page(s) crawled',
+            },
+        );
+    });
+
+    it('should reject a domainScoreFunction that returns a number only for a domain without crawled page', () => {
+        assert.throws(
+            () =>
+                checkConfig({ domainScoreFunction: '(d, n) => n ? null : 0' }),
+            {
+                message:
+                    'The option "domainScoreFunction" must return a number, not null, for 1 page(s) crawled',
+            },
+        );
     });
 
     it('should reject a domainScoreFunction that is not a function', () => {
@@ -295,7 +326,7 @@ describe('checkConfig', () => {
     it('should reject a domainScoreFunction that returns no number', () => {
         assert.throws(() => checkConfig({ domainScoreFunction: '() => {}' }), {
             message:
-                'The option "domainScoreFunction" must return a number, not undefined',
+                'The option "domainScoreFunction" must return a number, not undefined, for 0 page(s) crawled',
         });
     });
 });

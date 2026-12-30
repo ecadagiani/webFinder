@@ -217,6 +217,18 @@ describe('getRefusedRedirection', () => {
     });
 });
 
+describe('getRefusedRedirection to an unreachable site', () => {
+    it('should not take the error page of Chromium for a private host', () => {
+        const host = getRefusedRedirection(
+            'https://a.com/moved',
+            'chrome-error://chromewebdata/',
+            { domainWhitelist: [], start: 'https://a.com/' },
+        );
+
+        assert.equal(host, null);
+    });
+});
+
 describe('getRefusedPrivateHosts', () => {
     it('should name each private host once', () => {
         const hosts = getRefusedPrivateHosts(
@@ -397,6 +409,24 @@ describe('Crawler.fetchPage', () => {
         assert.equal(newTab.goto.mock.callCount(), 1);
     });
 
+    it('should give the new tab to the onFetchPage hook', async (t) => {
+        const crawler = new Crawler({ waitForBodyAppear: false }, 1);
+        const newTab = { goto: t.mock.fn(), url: () => 'https://a.com/' };
+        crawler.renewPage = () => {
+            crawler.page = newTab;
+        };
+        let tabOfHook;
+        crawler.__runPlugins = async (hook) => {
+            if (hook === 'onFetchPage') tabOfHook = crawler.page;
+        };
+        crawler._fetchPageData = () => ({ links: [] });
+        crawler.mongoManager = { saveCrawledPage: t.mock.fn() };
+
+        await crawler.fetchPage({ url: 'https://a.com/' });
+
+        assert.equal(tabOfHook, newTab);
+    });
+
     it('should skip a page redirected to an excluded host that answers with an error', async (t) => {
         const crawler = new Crawler(
             { domainWhitelist: ['b.com'], start: 'https://a.com/' },
@@ -517,6 +547,23 @@ describe('Crawler.__tryToFetchPage', () => {
             ),
             [[{ url: 'https://a.com/' }, 'crash']],
         );
+    });
+
+    it('should start the browser again when its last start has failed', async (t) => {
+        const crawler = new Crawler({ maxErrorFetchPage: 3 }, 1);
+        crawler.logError = t.mock.fn();
+        crawler.browser = null;
+        crawler.fetchPage = t.mock.fn(() =>
+            crawler.browser ? ['page'] : Promise.reject(new Error('no launch')),
+        );
+        crawler.restartBrowser = t.mock.fn(() => {
+            crawler.browser = { connected: true };
+        });
+
+        const pages = await crawler.__tryToFetchPage({ url: 'https://a.com/' });
+
+        assert.deepEqual(pages, ['page']);
+        assert.equal(crawler.restartBrowser.mock.callCount(), 1);
     });
 
     it('should recover the browser after each error', async (t) => {
