@@ -327,7 +327,7 @@ class MongoManager {
     /**
      * Claim the best of these pages
      */
-    async getNewLinkFromPreviousPage(pages, minScore) {
+    async claimPreviousPage(pages, minScore) {
         const getQuery = () => [
             {
                 $match: {
@@ -386,7 +386,7 @@ class MongoManager {
     /**
      * Claim the best page of a random sample of domains
      */
-    async getNewLinkFromMongoPage(minScore = null) {
+    async claimBestPage(minScore = null) {
         const getQuery = () => [
             {
                 $sample: {

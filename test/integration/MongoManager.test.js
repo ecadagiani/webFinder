@@ -170,7 +170,7 @@ describe('MongoManager', () => {
         });
     });
 
-    describe('getNewLinkFromMongoPage', () => {
+    describe('claimBestPage', () => {
         it('should return the pages from the best to the worst, once each', async () => {
             await manager.insertPage(
                 { url: 'http://a.test/2', fetchInterest: 2 },
@@ -185,10 +185,10 @@ describe('MongoManager', () => {
                 { saveDomain: true },
             );
 
-            const first = await manager.getNewLinkFromMongoPage();
-            const second = await manager.getNewLinkFromMongoPage();
-            const third = await manager.getNewLinkFromMongoPage();
-            const fourth = await manager.getNewLinkFromMongoPage();
+            const first = await manager.claimBestPage();
+            const second = await manager.claimBestPage();
+            const third = await manager.claimBestPage();
+            const fourth = await manager.claimBestPage();
 
             assert.equal(first.url, 'http://b.test/3');
             assert.equal(second.url, 'http://a.test/2');
@@ -207,7 +207,7 @@ describe('MongoManager', () => {
             );
             await manager.createOrUpdateDomain({ domain: 'a.test', score: -5 });
 
-            const page = await manager.getNewLinkFromMongoPage();
+            const page = await manager.claimBestPage();
 
             assert.equal(page.url, 'http://b.test/');
             assert.equal(page.score, 8);
@@ -243,8 +243,8 @@ describe('MongoManager', () => {
                 fetchInterest: 1,
             });
 
-            const page = await manager.getNewLinkFromMongoPage();
-            const next = await manager.getNewLinkFromMongoPage();
+            const page = await manager.claimBestPage();
+            const next = await manager.claimBestPage();
 
             assert.equal(page.url, 'http://a.test/available');
             assert.equal(next, null);
@@ -256,8 +256,8 @@ describe('MongoManager', () => {
                 { saveDomain: true },
             );
 
-            assert.equal(await manager.getNewLinkFromMongoPage(4), null);
-            const page = await manager.getNewLinkFromMongoPage(3);
+            assert.equal(await manager.claimBestPage(4), null);
+            const page = await manager.claimBestPage(3);
             assert.equal(page.url, 'http://a.test/');
         });
 
@@ -272,14 +272,14 @@ describe('MongoManager', () => {
                 { saveDomain: true },
             );
 
-            const page = await smallSampleManager.getNewLinkFromMongoPage();
+            const page = await smallSampleManager.claimBestPage();
 
             assert.equal(page.url, 'http://a.test/');
             await smallSampleManager.close();
         });
     });
 
-    describe('getNewLinkFromPreviousPage', () => {
+    describe('claimPreviousPage', () => {
         it('should return the best available page of the list', async () => {
             const fetched = await manager.insertPage(
                 { url: 'http://a.test/fetched', fetchInterest: 9 },
@@ -318,7 +318,7 @@ describe('MongoManager', () => {
                 fetchInterest: 10,
             });
 
-            const page = await manager.getNewLinkFromPreviousPage(
+            const page = await manager.claimPreviousPage(
                 [fetched, error, claimed, low, best],
                 0,
             );
@@ -332,10 +332,7 @@ describe('MongoManager', () => {
                 { saveDomain: true },
             );
 
-            assert.equal(
-                await manager.getNewLinkFromPreviousPage([page], 2),
-                null,
-            );
+            assert.equal(await manager.claimPreviousPage([page], 2), null);
         });
     });
 
@@ -350,7 +347,7 @@ describe('MongoManager', () => {
                 { claimedAt: minutesAgo(2) },
             );
 
-            const page = await manager.getNewLinkFromMongoPage();
+            const page = await manager.claimBestPage();
 
             assert.equal(page.url, 'http://a.test/');
         });
@@ -367,12 +364,12 @@ describe('MongoManager', () => {
 
             const claimed = await Promise.all(
                 Array.from({ length: 20 }, (_, i) =>
-                    (i % 2 ? manager : otherManager).getNewLinkFromMongoPage(),
+                    (i % 2 ? manager : otherManager).claimBestPage(),
                 ),
             );
 
             assert.equal(new Set(claimed.map(({ url }) => url)).size, 20);
-            assert.equal(await manager.getNewLinkFromMongoPage(), null);
+            assert.equal(await manager.claimBestPage(), null);
         });
 
         it('should refuse a fetched page, unless the condition accepts it', async () => {

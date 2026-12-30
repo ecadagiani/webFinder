@@ -59,7 +59,7 @@ async function __getNewPage(previousDiscoveredPages = []) {
 
     /* process by PREVIOUS PAGE -------------------- */
     // if we have fetched a link with a correct score (interestMinimumScoreToContinue), we return this
-    const previousPage = await this.mongoManager.getNewLinkFromPreviousPage(
+    const previousPage = await this.mongoManager.claimPreviousPage(
         previousDiscoveredPages,
         this.config.interestMinimumScoreToContinue,
     );
@@ -70,7 +70,7 @@ async function __getNewPage(previousDiscoveredPages = []) {
 
     /* process by BEST PAGE FROM MONGO -------------------- */
     // if we have zero valid links, we get new link from mongo, but with a decent score (interestMinimumScoreToFetchDb)
-    const bestPage = await this.mongoManager.getNewLinkFromMongoPage(
+    const bestPage = await this.mongoManager.claimBestPage(
         this.config.interestMinimumScoreToFetchDb,
     );
     if (bestPage) {
@@ -100,7 +100,7 @@ async function __getNewPage(previousDiscoveredPages = []) {
 
     /* process by PAGE FROM MONGO -------------------- */
     // if searchEngine link have already been fetch, we get link from mongo without decent score
-    const anyPage = await this.mongoManager.getNewLinkFromMongoPage();
+    const anyPage = await this.mongoManager.claimBestPage();
     this.logDebug('New link resolved by page from mongo: ', anyPage);
     return anyPage;
 }

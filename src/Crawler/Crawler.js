@@ -197,7 +197,7 @@ class Crawler {
         );
         return (
             startPage ||
-            (await this.mongoManager.getNewLinkFromMongoPage()) ||
+            (await this.mongoManager.claimBestPage()) ||
             (await this.__getNewPage())
         );
     }

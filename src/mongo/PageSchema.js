@@ -27,7 +27,7 @@ const PageSchema = new Schema(
     },
 );
 
-// best page to crawl of a domain, see MongoManager.getNewLinkFromMongoPage
+// best page to crawl of a domain, see MongoManager.claimBestPage
 PageSchema.index({ domain: 1, fetched: 1, error: 1, fetchInterest: -1 });
 
 module.exports = PageSchema;
