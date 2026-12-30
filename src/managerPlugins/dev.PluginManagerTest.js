@@ -1,25 +1,21 @@
-const ManagerPlugin = require( '../lib/ManagerPlugin' );
+const ManagerPlugin = require('../lib/ManagerPlugin');
 
 class PluginManagerTest extends ManagerPlugin {
-    constructor( ...params ) {
-        super( ...params );
-        this.onInit = this.onInit.bind( this );
-        this.onStart = this.onStart.bind( this );
-        this.onCrawlerUpdate = this.onCrawlerUpdate.bind( this );
-        this.onStartCrawler = this.onStartCrawler.bind( this );
+    constructor(...params) {
+        super(...params);
+        this.onInit = this.onInit.bind(this);
+        this.onStart = this.onStart.bind(this);
+        this.onCrawlerUpdate = this.onCrawlerUpdate.bind(this);
+        this.onStartCrawler = this.onStartCrawler.bind(this);
     }
 
-    onInit() {
-    }
+    onInit() {}
 
-    onStart() {
-    }
+    onStart() {}
 
-    onCrawlerUpdate( crawler ) {
-    }
+    onCrawlerUpdate(crawler) {}
 
-    onStartCrawler( id, process ) {
-    }
+    onStartCrawler(id, process) {}
 }
 
 module.exports = PluginManagerTest;
