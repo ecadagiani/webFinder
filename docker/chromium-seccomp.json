@@ -336,12 +336,25 @@
         },
         {
             "comment": "Chromium's sandbox: new user, PID and network namespaces. The mask refuses the mount, cgroup, UTS and IPC ones",
-            "names": ["clone", "unshare"],
+            "names": ["clone"],
             "action": "SCMP_ACT_ALLOW",
             "args": [
                 {
                     "index": 0,
                     "value": 235012096,
+                    "valueTwo": 0,
+                    "op": "SCMP_CMP_MASKED_EQ"
+                }
+            ]
+        },
+        {
+            "comment": "Same as clone. The mask also refuses time namespaces: clone cannot create them, that bit is part of its exit signal",
+            "names": ["unshare"],
+            "action": "SCMP_ACT_ALLOW",
+            "args": [
+                {
+                    "index": 0,
+                    "value": 235012224,
                     "valueTwo": 0,
                     "op": "SCMP_CMP_MASKED_EQ"
                 }
