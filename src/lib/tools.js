@@ -59,10 +59,18 @@ function getDomain(url) {
     // return urlParts.domain;
 }
 
+/**
+ * Path of the browser: the config wins over the environment
+ */
+function getExecutablePath(browserOptions, env) {
+    return browserOptions.executablePath || env.PUPPETEER_EXECUTABLE_PATH;
+}
+
 module.exports = {
     wait,
     getRndInteger,
     drawWithoutDuplicate,
     getUrlParts,
     getDomain,
+    getExecutablePath,
 };

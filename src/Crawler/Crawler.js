@@ -9,7 +9,7 @@ const {
 
 const MongoManager = require('../mongo/MongoManager');
 const { loadPlugins, runPlugin } = require('../lib/toolsPlugins');
-const { wait } = require('../lib/tools');
+const { wait, getExecutablePath } = require('../lib/tools');
 const { initConfig } = require('../lib/initConfig');
 
 const {
@@ -64,13 +64,13 @@ class Crawler {
     }
 
     async init() {
-        await this.__setStatus(Crawler.statusType.initialising);
+        this.__setStatus(Crawler.statusType.initialising);
         await this.initBrowser();
         await this.initPage();
 
         this.mongoManager = new MongoManager(this.config, `Crawler ${this.id}`);
         await this.mongoManager.init();
-        await this.__setStatus(Crawler.statusType.initialised);
+        this.__setStatus(Crawler.statusType.initialised);
         this.__plugins = loadPlugins(
             crawlerPluginsFolderPath,
             [this],
@@ -83,9 +83,10 @@ class Crawler {
         const browserOptions = {
             args: [`--lang=${this.config.browserLanguage}`],
             ...this.config.browserOptions,
-            executablePath:
-                this.config.browserOptions.executablePath ||
-                process.env.PUPPETEER_EXECUTABLE_PATH,
+            executablePath: getExecutablePath(
+                this.config.browserOptions,
+                process.env,
+            ),
         };
         this.browser = await puppeteer.launch(browserOptions);
     }
@@ -128,7 +129,7 @@ class Crawler {
     }
 
     async stop() {
-        await this.__setStatus(Crawler.statusType.stopping);
+        this.__setStatus(Crawler.statusType.stopping);
         // eslint-disable-next-line no-async-promise-executor
         await new Promise(async (resolve) => {
             while (this.__status !== Crawler.statusType.stopped) {
@@ -141,7 +142,7 @@ class Crawler {
 
     async start() {
         if (get(this.config, 'start')) {
-            await this.__setStatus(Crawler.statusType.running);
+            this.__setStatus(Crawler.statusType.running);
             await this.__runPlugins('onStart');
             this.logDebug('get start url');
             const startPage = await this.__getStartPage();
@@ -184,7 +185,7 @@ class Crawler {
             throw this.error('The crawler failed to find a valid url');
         }
 
-        await this.__setUrl(page.url);
+        this.__setUrl(page.url);
         const loopStart = performance.now();
         this.logTime('time to complete loop');
 
@@ -212,7 +213,7 @@ class Crawler {
         await this.__runPlugins('onStop');
         await this.closeBrowser();
         await this.closeMongoManager();
-        await this.__setStatus(Crawler.statusType.stopped);
+        this.__setStatus(Crawler.statusType.stopped);
     }
 
     async __getStartPage() {
@@ -232,13 +233,13 @@ class Crawler {
         return page;
     }
 
-    async __setStatus(status) {
+    __setStatus(status) {
         this.__status = status;
         this.log(status);
         this.__informManager();
     }
 
-    async __setUrl(url) {
+    __setUrl(url) {
         this.__url = url;
         this.log(url);
         this.__informManager();

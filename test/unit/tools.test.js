@@ -7,6 +7,7 @@ const {
     drawWithoutDuplicate,
     getUrlParts,
     getDomain,
+    getExecutablePath,
 } = require('../../src/lib/tools');
 
 describe('wait', () => {
@@ -109,5 +110,25 @@ describe('getDomain', () => {
 
     it('should return null for an invalid url', () => {
         assert.equal(getDomain('not a url'), null);
+    });
+});
+
+describe('getExecutablePath', () => {
+    it('should prefer the path of the config to the environment', () => {
+        const path = getExecutablePath(
+            { executablePath: '/config/chrome' },
+            { PUPPETEER_EXECUTABLE_PATH: '/env/chrome' },
+        );
+
+        assert.equal(path, '/config/chrome');
+    });
+
+    it('should use the environment when the config has no path', () => {
+        const path = getExecutablePath(
+            {},
+            { PUPPETEER_EXECUTABLE_PATH: '/env/chrome' },
+        );
+
+        assert.equal(path, '/env/chrome');
     });
 });
