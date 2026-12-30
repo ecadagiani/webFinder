@@ -91,7 +91,12 @@ describe('runPlugin', () => {
     });
 
     it('should clear the timer once the plugin settles', async (t) => {
-        const clearTimeout = t.mock.method(globalThis, 'clearTimeout');
+        t.mock.method(globalThis, 'setTimeout', () => 'timer');
+        const clearTimeout = t.mock.method(
+            globalThis,
+            'clearTimeout',
+            () => {},
+        );
 
         await runPlugin({
             plugins: [{ match: () => 'result' }],
@@ -102,6 +107,7 @@ describe('runPlugin', () => {
         });
 
         assert.equal(clearTimeout.mock.callCount(), 1);
+        assert.deepEqual(clearTimeout.mock.calls[0].arguments, ['timer']);
     });
 
     it('should return undefined for a plugin without the method', async (t) => {
