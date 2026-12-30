@@ -1,6 +1,8 @@
 const Crawler = require('./Crawler/Crawler');
 const { loadConfig } = require('./lib/loadConfig');
 
+const ORPHAN_EXIT_DELAY = 5000;
+
 async function startCrawler() {
     const args = process.argv.slice(2);
     if (args.length < 1) {
@@ -15,6 +17,11 @@ async function startCrawler() {
     };
     process.on('SIGTERM', () => stop(0));
     process.on('SIGINT', () => stop(0));
+    // the manager is dead: nothing else would stop this crawler, or kill it if it hangs
+    process.on('disconnect', () => {
+        setTimeout(() => process.exit(1), ORPHAN_EXIT_DELAY);
+        stop(0);
+    });
 
     try {
         await crawler.init();
@@ -28,9 +35,6 @@ async function startCrawler() {
     }
     await stop(0);
 }
-
-// the manager is dead: without it, nothing would stop this crawler
-process.on('disconnect', () => process.exit());
 
 startCrawler().catch((err) => {
     console.error(`The crawler cannot start: ${err.message}`);

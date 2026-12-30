@@ -2,8 +2,6 @@ const { template, find, sampleSize } = require('lodash');
 const { getRndInteger, getDomain } = require('../lib/tools');
 const { searchEngineUrl } = require('../constants/crawlerconstants');
 
-const SEARCH_ENGINE_REFETCH_DELAY = 15 * 24 * 60 * 60 * 1000;
-
 async function __tryToGetNewPage(previousDiscoveredPages = [], errorCount = 0) {
     if (this.isStopping) return null;
 
@@ -59,7 +57,7 @@ async function __getNewPage(previousDiscoveredPages = []) {
 
     /* process by PREVIOUS PAGE -------------------- */
     // if we have fetched a link with a correct score (interestMinimumScoreToContinue), we return this
-    const previousPage = await this.mongoManager.getNewLinkFromPreviousPage(
+    const previousPage = await this.mongoManager.claimPreviousPage(
         previousDiscoveredPages,
         this.config.interestMinimumScoreToContinue,
     );
@@ -70,7 +68,7 @@ async function __getNewPage(previousDiscoveredPages = []) {
 
     /* process by BEST PAGE FROM MONGO -------------------- */
     // if we have zero valid links, we get new link from mongo, but with a decent score (interestMinimumScoreToFetchDb)
-    const bestPage = await this.mongoManager.getNewLinkFromMongoPage(
+    const bestPage = await this.mongoManager.claimBestPage(
         this.config.interestMinimumScoreToFetchDb,
     );
     if (bestPage) {
@@ -79,19 +77,9 @@ async function __getNewPage(previousDiscoveredPages = []) {
     }
 
     /* process by SEARCH ENGINE -------------------- */
-    // if this search was never fetched, or if it was fetched more than 15 days ago
-    const searchEnginePage = await this.mongoManager.insertAndClaimPage(
+    // null if this search was fetched or has failed recently, or if another crawler holds it
+    const searchEnginePage = await this.mongoManager.claimSearchPage(
         this.__getRandomSearchEngineUrl(),
-        {
-            $or: [
-                { fetched: false, error: false },
-                {
-                    fetchDate: {
-                        $lt: new Date(Date.now() - SEARCH_ENGINE_REFETCH_DELAY),
-                    },
-                },
-            ],
-        },
     );
     if (searchEnginePage) {
         this.logDebug('New link resolved by search link: ', searchEnginePage);
@@ -99,8 +87,8 @@ async function __getNewPage(previousDiscoveredPages = []) {
     }
 
     /* process by PAGE FROM MONGO -------------------- */
-    // if searchEngine link have already been fetch, we get link from mongo without decent score
-    const anyPage = await this.mongoManager.getNewLinkFromMongoPage();
+    // the search is refused (fetched or failed recently, or held by another crawler): we get link from mongo without decent score
+    const anyPage = await this.mongoManager.claimBestPage();
     this.logDebug('New link resolved by page from mongo: ', anyPage);
     return anyPage;
 }

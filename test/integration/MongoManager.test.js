@@ -17,9 +17,15 @@ const config = {
     debug: false,
     mongoSampleSize: 1000,
     loopMaxTimeout: 60000,
+    timeBetweenTwoFetch: 1000,
+    pluginTimeout: 3000,
+    crawlerProcessExitWait: 2000,
     domainScoreFunction: (domain, nbFetch) => nbFetch * -5,
 };
-const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000);
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const ago = (delay) => new Date(Date.now() - delay);
 
 describe('MongoManager', () => {
     let manager;
@@ -145,6 +151,13 @@ describe('MongoManager', () => {
             assert.equal(await pages.countDocuments(), 1);
         });
 
+        it('should store once a page linked with several fragments', async () => {
+            await manager.insertPage({ url: 'http://a.test/page#a' });
+            await manager.insertPage({ url: 'http://a.test/page' });
+
+            assert.equal(await pages.countDocuments(), 1);
+        });
+
         it('should store once a page inserted many times at the same time', async () => {
             const insertions = Array.from({ length: 100 }, (_, i) =>
                 (i % 2 ? manager : otherManager).insertPage(
@@ -170,7 +183,7 @@ describe('MongoManager', () => {
         });
     });
 
-    describe('getNewLinkFromMongoPage', () => {
+    describe('claimBestPage', () => {
         it('should return the pages from the best to the worst, once each', async () => {
             await manager.insertPage(
                 { url: 'http://a.test/2', fetchInterest: 2 },
@@ -185,10 +198,10 @@ describe('MongoManager', () => {
                 { saveDomain: true },
             );
 
-            const first = await manager.getNewLinkFromMongoPage();
-            const second = await manager.getNewLinkFromMongoPage();
-            const third = await manager.getNewLinkFromMongoPage();
-            const fourth = await manager.getNewLinkFromMongoPage();
+            const first = await manager.claimBestPage();
+            const second = await manager.claimBestPage();
+            const third = await manager.claimBestPage();
+            const fourth = await manager.claimBestPage();
 
             assert.equal(first.url, 'http://b.test/3');
             assert.equal(second.url, 'http://a.test/2');
@@ -207,7 +220,7 @@ describe('MongoManager', () => {
             );
             await manager.createOrUpdateDomain({ domain: 'a.test', score: -5 });
 
-            const page = await manager.getNewLinkFromMongoPage();
+            const page = await manager.claimBestPage();
 
             assert.equal(page.url, 'http://b.test/');
             assert.equal(page.score, 8);
@@ -243,22 +256,48 @@ describe('MongoManager', () => {
                 fetchInterest: 1,
             });
 
-            const page = await manager.getNewLinkFromMongoPage();
-            const next = await manager.getNewLinkFromMongoPage();
+            const page = await manager.claimBestPage();
+            const next = await manager.claimBestPage();
 
             assert.equal(page.url, 'http://a.test/available');
             assert.equal(next, null);
         });
 
-        it('should return only a page above the minimum score', async () => {
+        it('should not return a page below the minimum score', async () => {
             await manager.insertPage(
                 { url: 'http://a.test/', fetchInterest: 4 },
                 { saveDomain: true },
             );
 
-            assert.equal(await manager.getNewLinkFromMongoPage(4), null);
-            const page = await manager.getNewLinkFromMongoPage(3);
+            assert.equal(await manager.claimBestPage(5), null);
+            const page = await manager.claimBestPage(4);
             assert.equal(page.url, 'http://a.test/');
+        });
+
+        it('should not let a finished domain hide the others', async () => {
+            const smallSampleManager = new MongoManager(
+                { ...config, mongoSampleSize: 10 },
+                'Test sample',
+            );
+            await smallSampleManager.init();
+            await manager.insertPage(
+                { url: 'http://a.test/' },
+                { saveDomain: true },
+            );
+            await manager.updatePage(
+                { url: 'http://a.test/' },
+                { fetched: true },
+            );
+            await manager.insertPage(
+                { url: 'http://b.test/' },
+                { saveDomain: true },
+            );
+            await manager.createOrUpdateDomain({ domain: 'b.test', score: -5 });
+
+            const page = await smallSampleManager.claimBestPage();
+
+            assert.equal(page.url, 'http://b.test/');
+            await smallSampleManager.close();
         });
 
         it('should work with a mongoSampleSize of 1', async () => {
@@ -272,14 +311,14 @@ describe('MongoManager', () => {
                 { saveDomain: true },
             );
 
-            const page = await smallSampleManager.getNewLinkFromMongoPage();
+            const page = await smallSampleManager.claimBestPage();
 
             assert.equal(page.url, 'http://a.test/');
             await smallSampleManager.close();
         });
     });
 
-    describe('getNewLinkFromPreviousPage', () => {
+    describe('claimPreviousPage', () => {
         it('should return the best available page of the list', async () => {
             const fetched = await manager.insertPage(
                 { url: 'http://a.test/fetched', fetchInterest: 9 },
@@ -318,7 +357,7 @@ describe('MongoManager', () => {
                 fetchInterest: 10,
             });
 
-            const page = await manager.getNewLinkFromPreviousPage(
+            const page = await manager.claimPreviousPage(
                 [fetched, error, claimed, low, best],
                 0,
             );
@@ -332,10 +371,7 @@ describe('MongoManager', () => {
                 { saveDomain: true },
             );
 
-            assert.equal(
-                await manager.getNewLinkFromPreviousPage([page], 2),
-                null,
-            );
+            assert.equal(await manager.claimPreviousPage([page], 2), null);
         });
     });
 
@@ -347,12 +383,26 @@ describe('MongoManager', () => {
             );
             await manager.updatePage(
                 { url: 'http://a.test/' },
-                { claimedAt: minutesAgo(2) },
+                { claimedAt: ago(2 * MINUTE) },
             );
 
-            const page = await manager.getNewLinkFromMongoPage();
+            const page = await manager.claimBestPage();
 
             assert.equal(page.url, 'http://a.test/');
+        });
+
+        it('should keep a claim while the manager can still be stopping its crawler', async () => {
+            await manager.insertPage(
+                { url: 'http://a.test/' },
+                { saveDomain: true },
+            );
+            // more than loopMaxTimeout (60 s), less than the whole duration of a claim (67 s)
+            await manager.updatePage(
+                { url: 'http://a.test/' },
+                { claimedAt: ago(63 * 1000) },
+            );
+
+            assert.equal(await manager.claimBestPage(), null);
         });
 
         it('should never give the same page to two concurrent claims', async () => {
@@ -367,12 +417,12 @@ describe('MongoManager', () => {
 
             const claimed = await Promise.all(
                 Array.from({ length: 20 }, (_, i) =>
-                    (i % 2 ? manager : otherManager).getNewLinkFromMongoPage(),
+                    (i % 2 ? manager : otherManager).claimBestPage(),
                 ),
             );
 
             assert.equal(new Set(claimed.map(({ url }) => url)).size, 20);
-            assert.equal(await manager.getNewLinkFromMongoPage(), null);
+            assert.equal(await manager.claimBestPage(), null);
         });
 
         it('should refuse a fetched page, unless the condition accepts it', async () => {
@@ -428,6 +478,134 @@ describe('MongoManager', () => {
 
             const page = await manager.getPage('http://a.test/');
             assert.deepEqual(page.claimedAt, newClaim);
+        });
+    });
+
+    describe('claimSearchPage', () => {
+        const url = 'https://duckduckgo.com/lite?q=foo';
+
+        it('should claim a search that was never crawled', async () => {
+            const page = await manager.claimSearchPage(url);
+
+            assert.equal(page.url, url);
+        });
+
+        it('should claim a search fetched 16 days ago', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { fetched: true, fetchDate: ago(16 * DAY) } },
+            );
+
+            const page = await manager.claimSearchPage(url);
+
+            assert.equal(page.url, url);
+        });
+
+        it('should refuse a search fetched 14 days ago', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                {
+                    $set: {
+                        fetched: true,
+                        fetchDate: ago(14 * DAY),
+                        updatedAt: ago(14 * DAY),
+                    },
+                },
+            );
+
+            assert.equal(await manager.claimSearchPage(url), null);
+        });
+
+        it('should claim a search in error for 2 hours', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                {
+                    $set: {
+                        error: true,
+                        fetchDate: null,
+                        updatedAt: ago(2 * HOUR),
+                    },
+                },
+            );
+
+            const page = await manager.claimSearchPage(url);
+
+            assert.equal(page.url, url);
+        });
+
+        it('should claim a search whose navigation failed 2 hours ago', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                {
+                    $set: {
+                        fetched: true,
+                        fetchDate: null,
+                        updatedAt: ago(2 * HOUR),
+                    },
+                },
+            );
+
+            const page = await manager.claimSearchPage(url);
+
+            assert.equal(page.url, url);
+        });
+
+        it('should refuse a search that failed 5 minutes ago', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                {
+                    $set: {
+                        error: true,
+                        fetchDate: null,
+                        updatedAt: ago(5 * MINUTE),
+                    },
+                },
+            );
+
+            assert.equal(await manager.claimSearchPage(url), null);
+        });
+
+        it('should claim a failed search that a stopped crawler had claimed', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                {
+                    $set: {
+                        error: true,
+                        fetchDate: null,
+                        updatedAt: ago(2 * HOUR),
+                    },
+                },
+            );
+            const stoppedManager = new MongoManager(config, 'Test stopped');
+            await stoppedManager.init();
+            const firstClaim = await stoppedManager.claimSearchPage(url);
+            await stoppedManager.close();
+
+            const page = await manager.claimSearchPage(url);
+
+            assert.equal(firstClaim.url, url);
+            assert.equal(page.url, url);
+        });
+
+        it('should refuse an old search that failed again just now', async () => {
+            await manager.insertPage({ url });
+            await pages.updateOne(
+                { url },
+                { $set: { fetched: true, fetchDate: ago(16 * DAY) } },
+            );
+            await manager.claimSearchPage(url);
+            await manager.updatePage(
+                { url },
+                { fetched: true, fetchDate: null, claimedAt: null },
+            );
+
+            assert.equal(await manager.claimSearchPage(url), null);
         });
     });
 

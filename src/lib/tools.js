@@ -61,6 +61,17 @@ function getDomain(url) {
 }
 
 /**
+ * One form per page: a fragment only names a part of the page, except the route of a single-page app (#/ or #!)
+ * @param {string} url - a valid url
+ * @return {string}
+ */
+function normalizeUrl(url) {
+    const parsedUrl = new URL(url);
+    if (!/^#[/!]/.test(parsedUrl.hash)) parsedUrl.hash = '';
+    return parsedUrl.href;
+}
+
+/**
  * Each crawler starts from one url: when there are more crawlers than urls, the urls are taken in turn
  * @param {string|Array<string>} start
  * @param {number} crawlerId - starts at 1
@@ -84,6 +95,7 @@ module.exports = {
     getRndInteger,
     getUrlParts,
     getDomain,
+    normalizeUrl,
     getStartUrl,
     getExecutablePath,
 };

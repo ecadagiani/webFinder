@@ -115,7 +115,7 @@ describe('Crawl of a site by one crawler', () => {
     });
 
     it('should go on after a link to an attachment, without keeping the file', async () => {
-        const { fetched, error } = pages.find(
+        const { fetched, fetchDate, error } = pages.find(
             ({ url }) => url === 'http://alpha.test/download',
         );
         // Chromium writes ~/Downloads/attachment.bin, and in some modes a *.crdownload first
@@ -124,7 +124,11 @@ describe('Crawl of a site by one crawler', () => {
                 -not -path "/proc/*" 2> /dev/null || true`,
         );
 
-        assert.deepEqual({ fetched, error }, { fetched: true, error: false });
+        // no fetchDate: the crawler could not read it as a page
+        assert.deepEqual(
+            { fetched, fetchDate, error },
+            { fetched: true, fetchDate: null, error: false },
+        );
         assert.equal(savedFiles, '');
     });
 });

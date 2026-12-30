@@ -5,19 +5,10 @@ const {
     searchEngineDomain,
 } = require('../constants/crawlerconstants');
 const { calculInterestScore } = require('./calculInterest');
-const { wait, getUrlParts, getDomain } = require('../lib/tools');
+const { wait, getUrlParts, getDomain, normalizeUrl } = require('../lib/tools');
 
-async function fetchLinks(
-    page,
-    {
-        domainWhitelist,
-        crawlInvisibleLink,
-        authorizedLinksExtensions,
-        maxUrlLength,
-        authorizedURIScheme,
-    },
-) {
-    let links = await page.evaluate(() => {
+async function fetchLinks(page, config) {
+    const links = await page.evaluate(() => {
         // get href and texts
         const anchors = document.querySelectorAll('a');
         return Array.from(anchors)
@@ -28,13 +19,32 @@ async function fetchLinks(
                 invisible: anchor.offsetParent === null,
             }));
     });
+    return selectLinks(links, config);
+}
 
-    links = chain(links)
+/**
+ * Keep the links that can be crawled, once per page
+ * @param {Array<{href: string, texts: Array<string>, invisible: boolean}>} links
+ * @param {Object} config
+ * @return {Array<{href: string, domain: string, texts: Array<string>}>}
+ */
+function selectLinks(
+    links,
+    {
+        domainWhitelist,
+        crawlInvisibleLink,
+        authorizedLinksExtensions,
+        maxUrlLength,
+        authorizedURIScheme,
+    },
+) {
+    return chain(links)
         .map((link) => {
             // add url parts for next step
             const urlParts = getUrlParts(link.href);
-            if (urlParts) return { ...link, ...getUrlParts(link.href) };
-            else return { ...link, invalid: true };
+            // without hostname, the page would have no domain
+            if (!urlParts?.hostname) return { ...link, invalid: true };
+            return { ...link, ...urlParts, href: normalizeUrl(link.href) };
         })
         .filter(
             ({ href, domain, extension, uriScheme, invisible, invalid }) => {
@@ -71,7 +81,6 @@ async function fetchLinks(
         })
         .values()
         .value();
-    return links;
 }
 
 async function checkSearchSelectors(page, { searchSelectors }) {
@@ -159,12 +168,14 @@ async function __tryToFetchPage(page, errorCount = 0) {
         if (this.config.throwError) throw err;
 
         if (err.code === 6001) {
-            // Domain recovery failed
+            // Domain recovery failed: another attempt would find the same links
             this.logError(`error on fetch - ${err.message}`);
+            await this.__savePageError(page, err);
             return [];
         }
 
         if (
+            err.isNavigationError &&
             this.browser.connected &&
             Object.values(basicNavigationErrorCode).some((errorCode) =>
                 err.message.includes(errorCode),
@@ -172,7 +183,7 @@ async function __tryToFetchPage(page, errorCount = 0) {
         ) {
             await this.mongoManager.updatePage(
                 { url: page.url },
-                { fetched: true, fetchDate: Date.now(), claimedAt: null },
+                { fetched: true, fetchDate: null, claimedAt: null },
             );
             return [];
         }
@@ -184,30 +195,39 @@ async function __tryToFetchPage(page, errorCount = 0) {
         if (errorCount < this.config.maxErrorFetchPage - 1)
             return await this.__tryToFetchPage(page, errorCount + 1);
 
-        await this.mongoManager.updatePage(
-            { url: page.url },
-            {
-                fetched: false,
-                error: true,
-                errorMessage: err.toString(),
-                claimedAt: null,
-            },
-            { addOneToDomain: true },
-        );
-        // is mandatory to add one to domain, to avoid to crawl bugged domain indefinitely
+        await this.__savePageError(page, err);
     }
     return fetchedPages || [];
 }
 
+async function __savePageError(page, err) {
+    await this.mongoManager.updatePage(
+        { url: page.url },
+        {
+            fetched: false,
+            fetchDate: null,
+            error: true,
+            errorMessage: err.toString(),
+            claimedAt: null,
+        },
+        // is mandatory to add one to domain, to avoid to crawl bugged domain indefinitely
+        { addOneToDomain: true },
+    );
+}
+
 async function __recoverBrowser(errorCount) {
-    if (
-        shouldRestartBrowser({
-            browserConnected: this.browser.connected,
-            errorCount,
-            maxErrorFetchPage: this.config.maxErrorFetchPage,
-        }) ||
-        !(await this.closePage())
-    ) {
+    let mustRestart = shouldRestartBrowser({
+        browserConnected: this.browser.connected,
+        errorCount,
+        maxErrorFetchPage: this.config.maxErrorFetchPage,
+    });
+    if (!mustRestart) {
+        // a page that cannot be closed means that the browser does not answer
+        const isPageClosed = await this.closePage();
+        mustRestart = !isPageClosed;
+    }
+
+    if (mustRestart) {
         await this.closeBrowser();
         await this.initBrowser();
     }
@@ -219,10 +239,16 @@ async function fetchPage(page) {
     await this.__runPlugins('onFetchPage', page);
 
     this.logTime('time to navigate');
-    await this.page.goto(page.url, {
-        waitUntil: ['load', 'domcontentloaded'],
-        timeout: this.config.waitForPageLoadTimeout,
-    });
+    try {
+        await this.page.goto(page.url, {
+            waitUntil: ['load', 'domcontentloaded'],
+            timeout: this.config.waitForPageLoadTimeout,
+        });
+    } catch (err) {
+        // tells an unreachable page from a failure of the database, whose message can look the same
+        err.isNavigationError = true;
+        throw err;
+    }
 
     if (this.config.waitForBodyAppear) {
         // wait for body appear (5sec max), and min 1 sec
@@ -258,20 +284,7 @@ async function fetchPage(page) {
 
     // save all data
     this.logTime('time to save fetchData in mongo');
-    await this.mongoManager.updatePage(
-        { url: page.url },
-        {
-            ...pageData,
-            fetched: true,
-            fetchDate: Date.now(),
-            error: false,
-            claimedAt: null,
-        },
-        {
-            addOneToDomain: true,
-        },
-    );
-
+    // the links first: once the page is marked as fetched, nothing would find them again
     const discoveredPages = await Promise.all(
         links.map((link) =>
             this.mongoManager.insertPage(
@@ -287,15 +300,31 @@ async function fetchPage(page) {
         ),
     );
 
+    await this.mongoManager.updatePage(
+        { url: page.url },
+        {
+            ...pageData,
+            fetched: true,
+            fetchDate: Date.now(),
+            error: false,
+            claimedAt: null,
+        },
+        {
+            addOneToDomain: true,
+        },
+    );
+
     this.logTimeEnd('time to save fetchData in mongo');
     return discoveredPages;
 }
 
 module.exports = {
     __tryToFetchPage,
+    __savePageError,
     __recoverBrowser,
     fetchPage,
     _fetchPageData,
+    selectLinks,
     mergeMatches,
     shouldRestartBrowser,
 };

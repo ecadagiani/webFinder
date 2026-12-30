@@ -5,7 +5,7 @@ const { useStack } = require('./stack');
 
 describe('Crash of a crawler', () => {
     const stack = useStack('crash', {
-        // the claim of the killed crawler on its page ends after loopMaxTimeout
+        // the claim of the killed crawler on its page ends a few seconds after loopMaxTimeout
         config: { start: 'http://many.test/1.html', loopMaxTimeout: 10000 },
     });
 
