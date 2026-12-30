@@ -96,6 +96,8 @@ describe('getLaunchOptions', () => {
                 browserLanguage: 'en-US',
                 browserOptions: {},
                 waitForPageLoadTimeout: 5000,
+                timeoutForBodyAppear: 5000,
+                pluginTimeout: 3000,
             },
             {},
         );
@@ -109,6 +111,38 @@ describe('getLaunchOptions', () => {
                 browserLanguage: 'en-US',
                 browserOptions: {},
                 waitForPageLoadTimeout: 60000,
+                timeoutForBodyAppear: 5000,
+                pluginTimeout: 3000,
+            },
+            {},
+        );
+
+        assert.equal(protocolTimeout, 61000);
+    });
+
+    it('should not cut the wait for the content before timeoutForBodyAppear', () => {
+        const { protocolTimeout } = getLaunchOptions(
+            {
+                browserLanguage: 'en-US',
+                browserOptions: {},
+                waitForPageLoadTimeout: 5000,
+                timeoutForBodyAppear: 60000,
+                pluginTimeout: 3000,
+            },
+            {},
+        );
+
+        assert.equal(protocolTimeout, 61000);
+    });
+
+    it('should not cut a plugin before pluginTimeout', () => {
+        const { protocolTimeout } = getLaunchOptions(
+            {
+                browserLanguage: 'en-US',
+                browserOptions: {},
+                waitForPageLoadTimeout: 5000,
+                timeoutForBodyAppear: 5000,
+                pluginTimeout: 60000,
             },
             {},
         );
@@ -122,6 +156,8 @@ describe('getLaunchOptions', () => {
                 browserLanguage: 'en-US',
                 browserOptions: { protocolTimeout: 90000 },
                 waitForPageLoadTimeout: 5000,
+                timeoutForBodyAppear: 5000,
+                pluginTimeout: 3000,
             },
             {},
         );
