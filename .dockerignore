@@ -1,10 +1,13 @@
-\.idea/
-package-lock.json
-/node_modules
-.DS_Store
-/mongo
-/example
-dev.*
+# Nothing enters the image unless it is listed here
+*
+!.npmrc
+!docker/with-display.sh
+!package.json
+!package-lock.json
+!src
+
+**/.DS_Store
 **/dev.*
+# Mount points of compose.dev.yml
 src/plugins/PluginTest.js
 src/managerPlugins/PluginManagerTest.js

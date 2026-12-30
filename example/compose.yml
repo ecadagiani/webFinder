@@ -1,0 +1,47 @@
+services:
+    mongo:
+        image: mongo:8
+        restart: always
+        volumes:
+            - ./mongo:/docker-entrypoint-initdb.d:ro
+            - mongo_data:/data/db
+        environment:
+            MONGO_INITDB_ROOT_USERNAME: root
+            MONGO_INITDB_ROOT_PASSWORD: password
+            MONGO_INITDB_DATABASE: webfinder
+        ports:
+            - 127.0.0.1:27018:27017
+        healthcheck:
+            # By host name: while the init script creates the user, MongoDB only listens on localhost
+            test:
+                - CMD-SHELL
+                - mongosh --quiet "mongodb://$$HOSTNAME" --eval 'db.runCommand({ping:1})'
+            interval: 10s
+            timeout: 10s
+            start_period: 60s
+            start_interval: 1s
+
+    web_finder:
+        build:
+            context: ..
+            target: headless
+        init: true
+        restart: on-failure
+        depends_on:
+            mongo:
+                condition: service_healthy
+        # Chromium isolates web pages in user, PID and network namespaces, which Docker's default
+        # seccomp profile refuses. This one allows them and chroot, which the sandbox also uses, and
+        # otherwise no more than the default: no need for SYS_ADMIN, nor for any other capability.
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+            - seccomp=../docker/chromium-seccomp.json
+        # No shm_size: Chromium shares memory through memfd, and leaves /dev/shm empty
+        volumes:
+            - ./config.json:/app/config.json:ro
+            - ./Plugin.js:/app/src/plugins/Plugin.js:ro
+
+volumes:
+    mongo_data:
