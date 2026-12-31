@@ -11,8 +11,10 @@ describe('Crawl of a site that looks at its visitor', () => {
     let signs: Record<string, string>;
 
     before(async () => {
-        await stack.waitForFetchedPages(1);
-        const requests = await stack.getRequestDetails();
+        const requests = await stack.waitFor('signs', async () => {
+            const received = await stack.getRequestDetails();
+            return received.length > 1 && received;
+        });
         [page] = requests;
         const { url } = requests.find(({ url }) => url.includes('/signs?'))!;
         signs = Object.fromEntries(new URL(url).searchParams);

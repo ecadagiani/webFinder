@@ -5,19 +5,29 @@
         What a site can read of its visitor, sent back in a url that the test
         reads
         <script>
-            fetch(
-                `/signs?${new URLSearchParams({
-                    userAgent: navigator.userAgent,
-                    webdriver: navigator.webdriver,
-                    languages: navigator.languages,
-                    screen: [screen.width, screen.height],
-                    isPageInWindow:
-                        innerWidth <= outerWidth && innerHeight < outerHeight,
-                    isWindowInScreen:
-                        outerWidth <= screen.width &&
-                        outerHeight <= screen.height,
-                })}`,
-            );
+            function sendSigns() {
+                fetch(
+                    `/signs?${new URLSearchParams({
+                        userAgent: navigator.userAgent,
+                        webdriver: navigator.webdriver,
+                        languages: navigator.languages,
+                        screen: [screen.width, screen.height],
+                        isPageInWindow:
+                            innerWidth <= outerWidth &&
+                            innerHeight < outerHeight,
+                        isWindowInScreen:
+                            outerWidth <= screen.width &&
+                            outerHeight <= screen.height,
+                    })}`,
+                );
+            }
+
+            // Chromium gives its window to a new page a moment late: until then, its size is 0
+            const timer = setInterval(() => {
+                if (outerWidth === 0) return;
+                clearInterval(timer);
+                sendSigns();
+            }, 10);
         </script>
     </body>
 </html>
