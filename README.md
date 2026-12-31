@@ -484,6 +484,8 @@ The code is in TypeScript, and Node.js runs it as it is: there is nothing to bui
 | `npm run docker:dev:build` | Builds the development image again, after a change of the dependencies. |
 | `npm run docker:dev:down` | Removes the development containers and their database. |
 
+GitHub runs the types, ESLint, Prettier and the three kinds of tests on each pull request, and `main` only accepts one that passes them all.
+
 `docker:dev` and `example/` publish the same port, so they cannot run together. `docker:dev` loads two plugins that you can edit to try the hooks: `src/plugins/dev.PluginTest.mts` and `src/managerPlugins/dev.PluginManagerTest.mts`.
 
 You can also run webFinder outside Docker, with `config.json` at the root of the repository, a MongoDB, and a Chrome or Chromium whose path is in `PUPPETEER_EXECUTABLE_PATH`:
