@@ -46,6 +46,8 @@ interface PlainOptions {
     maxErrorFetchPage: number;
     maxErrorGetNewLink: number;
     maxUrlLength: number;
+    /** null to keep the same browser */
+    browserMaxPages: number | null;
     crawlInvisibleLink: boolean;
     crawlPrivateHosts: boolean;
     interestMinimumScoreToContinue: number | null;
