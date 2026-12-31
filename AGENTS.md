@@ -1,0 +1,37 @@
+# webFinder
+
+Configurable web crawler. From start URLs, it follows the links with the best score in Chromium, and marks in MongoDB the pages that match CSS selectors or a plugin.
+
+[README.md](README.md) describes the options, the plugin hooks, the choice of the next page, the stored fields, and the known limits. Read the section of what you change, and update it in the same change.
+
+## Checks
+
+- After every change: `npm run lint`, `npm run format:check` (`npm run format` repairs it), and `npm test`. One file: `node --test test/unit/<file>`.
+- After a change in `src/mongo/`: `npm run test:integration` too. It starts its own MongoDB container.
+- After any change in `src/`, a default option included, and after a change to the dependencies or the Docker files: `npm run test:e2e`. It builds the image and crawls a local site.
+
+No test and no check loads a third-party site. Do not start `example/` or `npm run docker:dev` to check a change: they crawl the real web.
+
+## Invariants and pitfalls
+
+- Each crawler is a separate process, with its own Chromium and its own instance of the plugins. What crawlers share goes through MongoDB.
+- MongoDB is also the queue. A crawler claims a page with an atomic update (`claimPage` in `src/mongo/MongoManager.js`) before it loads it. A new way to choose a page must go through this claim, or two crawlers load the same page.
+- `claimPage` counts a try before the page is loaded, so that a page which kills its crawler ends up given up. Each crawled page then gets one outcome, written only by `saveCrawledPage`, `saveSkippedPage`, or `saveFailedPage`.
+- A condition given to `claimPage` must keep the limits of `getCrawlableCondition` on `nbTries` and `retryDate`, or a failing page is loaded in a loop. Only the searches have their own rule.
+- A claim must outlive the crawler that holds it. If a crawler can wait longer between a claim and its next message to the manager, count it in `src/mongo/getClaimDuration.js`.
+- `renewPage` gives a new tab to each attempt on a page, and closes all the others. Put a listener or a setting that every page needs in `initPage`, and do not keep `this.page` from one page to the next: the scripts of a page could otherwise act on the next one.
+- In `src/Crawler/Crawler*.js`, a function that uses `this` works only once it is bound in the constructor of `Crawler`.
+- A crawled page is hostile input: its scripts can throw any value, with any text. Pass what you catch through `src/lib/getErrorText.js` before you log or store it, as the failure of a page does.
+- Unless `searchTags` is empty, the crawler queries DuckDuckGo by itself when no stored page scores high enough. A local start URL is not enough to keep a test off the web: run it on a Docker network with `internal: true`, as `test/e2e/compose.yml` does.
+- Links to private hosts are refused, except to the hosts of `start`: a test site on `localhost`, or on a name without a dot, needs `crawlPrivateHosts`.
+- Scores include a random number, 0 to 2 by default. In a test that expects a score or an order, set `min` and `max` of `interestRandRange` to 0.
+- The parameters and the result of a hook are documented in places to change together with the call in `src/Crawler/` or `src/Manager.js`: `src/lib/CrawlerPlugin.js`, `src/plugins/dev.PluginTest.js`, `example/Plugin.js`, and the README. For a manager hook: `src/lib/ManagerPlugin.js`, `src/managerPlugins/dev.PluginManagerTest.js`, and the README.
+- A new option needs a row in the README, which `npm test` checks, and a rule in `src/lib/checkConfig.js` if a wrong value would break the crawl without naming it.
+- Keep the project in CommonJS: plugins written by users are loaded with `require`.
+- `puppeteer-core` downloads no browser. It launches the one of `browserOptions.executablePath`, or else of `PUPPETEER_EXECUTABLE_PATH`, which the image sets to Debian's Chromium.
+- `.npmrc` sets `ignore-scripts`, which also skips the `pre*` and `post*` scripts of `package.json`, and `min-release-age=7`, which hides the versions published less than 7 days ago.
+
+## Limits
+
+- Do not commit a `config.json` of your own: it holds the password of a database. The ones of `example/` and `test/e2e/` only hold the password of a throwaway container.
+- The files of `.claude/`, `.cursor/` and `.github/` that Git does not track are generated: edit their source in the maintainer's `agent-config` repository, not the files here. `AGENTS.md` is written by hand.
