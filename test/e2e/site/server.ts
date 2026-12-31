@@ -122,6 +122,14 @@ const generatedPages: Record<string, (response: ServerResponse) => void> = {
         send(response, getPage('Busy'), { status: 503 }),
     'http://odd.test/gone': (response) =>
         send(response, getPage('Gone'), { status: 410 }),
+    'http://odd.test/forbidden': (response) =>
+        send(response, getPage('Forbidden'), { status: 403 }),
+    // as Cloudflare does: https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/
+    'http://odd.test/challenge': (response) =>
+        send(response, getPage('Just a moment...'), {
+            status: 503,
+            headers: { 'cf-mitigated': 'challenge' },
+        }),
     // a document without body
     'http://odd.test/drawing': (response) =>
         send(
