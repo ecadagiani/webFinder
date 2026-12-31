@@ -7,7 +7,6 @@ const basicNavigationErrorCode = {
     ERR_CONNECTION_REFUSED: 'ERR_CONNECTION_REFUSED',
     ERR_TOO_MANY_REDIRECTS: 'ERR_TOO_MANY_REDIRECTS',
     ERR_ABORTED: 'ERR_ABORTED',
-    ECONNREFUSED: 'ECONNREFUSED',
 };
 
 const crawlerStatusType = {
