@@ -1,49 +1,48 @@
-const { getRndInteger } = require( '@ecadagiani/jstools' );
+const { getRndInteger } = require('../lib/tools');
 
-
-async function calculTagsArrayScore( tagsArray, text ) {
-    return await Promise.reduce( tagsArray, ( totalScore, { tag, impact } ) => {
-        const reg = new RegExp( tag, 'i' );
-        if ( reg.test( text ) )
-            return totalScore + impact;
+function calculTagsArrayScore(tagsArray, text) {
+    return tagsArray.reduce((totalScore, { tag, impact }) => {
+        const reg = new RegExp(tag, 'i');
+        if (reg.test(text)) return totalScore + impact;
         return totalScore;
-    }, 0 );
+    }, 0);
 }
 
-async function calculInterestScore( url, domain, linkTexts, pageLanguage, config ) {
+function calculInterestScore(url, domain, linkTexts, pageLanguage, config) {
     const {
-        interestLanguage, interestLanguageImpact, uninterestLanguageImpact,
-        interestTag, uninterestingTag, interestTagUrl, uninterestingTagUrl,
+        interestLanguage,
+        interestLanguageImpact,
+        uninterestLanguageImpact,
+        interestTag,
+        uninterestingTag,
+        interestTagUrl,
+        uninterestingTagUrl,
         interestRandRange,
     } = config;
     let score = 0;
 
     // language
-    if ( interestLanguage.includes( pageLanguage ) )
+    if (interestLanguage.includes(pageLanguage))
         score += interestLanguageImpact;
-    else
-        score += uninterestLanguageImpact;
-
+    else score += uninterestLanguageImpact;
 
     // interestUrl
-    score += await calculTagsArrayScore( interestTagUrl, url );
-    score += await calculTagsArrayScore( uninterestingTagUrl, url );
+    score += calculTagsArrayScore(interestTagUrl, url);
+    score += calculTagsArrayScore(uninterestingTagUrl, url);
 
     // interest
-    score += await Promise.reduce( linkTexts, async ( totalScore, text ) => {
-        return totalScore
-            + await calculTagsArrayScore( interestTag, text )
-            + await calculTagsArrayScore( uninterestingTag, text );
-    }, 0 );
+    linkTexts.forEach((text) => {
+        score += calculTagsArrayScore(interestTag, text);
+        score += calculTagsArrayScore(uninterestingTag, text);
+    });
 
     // rand
     const { min, max } = interestRandRange || {};
-    if ( typeof min === 'number' && typeof max === 'number' ) {
-        score += getRndInteger( min, max ); // add some random
+    if (typeof min === 'number' && typeof max === 'number') {
+        score += getRndInteger(min, max); // add some random
     }
 
     return score;
 }
-
 
 module.exports = { calculInterestScore };

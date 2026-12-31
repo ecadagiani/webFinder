@@ -1,3 +1,5 @@
+const path = require('path');
+
 const basicNavigationErrorCode = {
     ERR_CERT_COMMON_NAME_INVALID: 'ERR_CERT_COMMON_NAME_INVALID',
     ERR_NAME_NOT_RESOLVED: 'ERR_NAME_NOT_RESOLVED',
@@ -18,10 +20,11 @@ const crawlerStatusType = {
 };
 
 const searchEngineDomain = 'duckduckgo.com';
-const searchEngineUrl = 'https://duckduckgo.com/lite?q=${query}&s=${offset}&dc=${offset}&kl=${language}';
+const searchEngineUrl =
+    'https://duckduckgo.com/lite?q=${query}&s=${offset}&dc=${offset}&kl=${language}';
 
-const crawlerPluginsFolderPath = '/app/src/plugins';
-const managerPluginsFolderPath = '/app/src/managerPlugins';
+const crawlerPluginsFolderPath = path.join(__dirname, '..', 'plugins');
+const managerPluginsFolderPath = path.join(__dirname, '..', 'managerPlugins');
 
 module.exports = {
     basicNavigationErrorCode,
@@ -29,5 +32,5 @@ module.exports = {
     searchEngineUrl,
     crawlerStatusType,
     crawlerPluginsFolderPath,
-    managerPluginsFolderPath
+    managerPluginsFolderPath,
 };
