@@ -53,7 +53,7 @@ A page that cannot be loaded, because of an unknown host, a refused connection, 
 
 ## Crawl with respect
 
-webFinder does not read `robots.txt`: check yourself that the sites accept to be crawled. `timeBetweenTwoFetch` sets the pace of each crawler, not of the whole application: with `nbCrawler` crawlers on the same site, the site receives up to `nbCrawler` times more requests. Raise it for a small site, and exclude the sites you must not visit with `domainWhitelist`.
+webFinder does not read `robots.txt`, and does not say that it is a crawler: check yourself that the sites accept to be crawled. `timeBetweenTwoFetch` sets the pace of each crawler, not of the whole application: with `nbCrawler` crawlers on the same site, the site receives up to `nbCrawler` times more requests. Raise it for a small site, and exclude the sites you must not visit with `domainWhitelist`.
 
 ## Configuration
 
@@ -198,8 +198,26 @@ The results are filtered and scored like the links of a page: the title is the t
 | Option | Default | Effect |
 | --- | --- | --- |
 | `browserMaxPages` | `1000` | Number of pages, new tries included, after which a crawler replaces its browser, which frees the memory that Chromium keeps. The cookies are kept, but not the other data of the sites, such as `localStorage`. `null` keeps the same browser. |
-| `browserLanguage` | `"en-US"` | Language asked to the sites, in the `Accept-Language` header. |
+| `browserLanguage` | `"en-US"` | Language asked to the sites, in the `Accept-Language` header and `navigator.languages`. The language alone is added to a regional one: `fr-FR` asks for `fr-FR,fr`. |
 | `browserOptions` | `{ "acceptInsecureCerts": true, "headless": true }` | [Options of `puppeteer.launch`](https://pptr.dev/). By default, invalid certificates are accepted. A browser that is not headless needs the `headful` image. `executablePath` wins over the variable `PUPPETEER_EXECUTABLE_PATH`. |
+
+Many sites refuse a browser that says it is automated, even for a public page. By default, webFinder removes these signs:
+
+- The user agent says `Chrome`, not `HeadlessChrome`. The rest is true: the system, and the version of Chromium.
+- `navigator.webdriver` is `false`.
+- The window and the screen measure 1920x1080, instead of 800x600 with a window smaller than its page.
+
+It stops there: a site that looks closer can still recognize a crawler, for example from its pace, its time zone or its graphics card. A plugin that changes the user agent of a tab with `page.setUserAgent` can make it easier to recognize: without `userAgentMetadata`, Chromium stops sending its client hints.
+
+What you give in `browserOptions` wins. To tell the sites who you are:
+
+```json
+{
+    "browserOptions": {
+        "args": ["--user-agent=MyCrawler/1.0 (+https://example.com/crawler)"]
+    }
+}
+```
 
 ### Database
 
@@ -362,7 +380,7 @@ How to read the state of a page:
 | Failed, waiting for a new try | `fetched: false`, `error: true`, `nbTries` from 1 to 4 |
 | Given up | `fetched: false`, `error: true`, `nbTries: 5` |
 
-A page that answers 404, or any other 4xx status except 429, is read like any other: filter on `httpStatus` to tell it apart. This also holds for a page with `blocked: true`, whose content is the refusal of the site: add `blocked: false` to your filter if your selectors could match it. webFinder does not try to get around a refusal, and does not detect the sites that send theirs with the status 200.
+A page that answers 404, or any other 4xx status except 429, is read like any other: filter on `httpStatus` to tell it apart. This also holds for a page with `blocked: true`, whose content is the refusal of the site: add `blocked: false` to your filter if your selectors could match it. webFinder does not try to get around a refusal, such as a CAPTCHA, and does not detect the sites that send theirs with the status 200.
 
 To list the domains that block the crawler:
 
