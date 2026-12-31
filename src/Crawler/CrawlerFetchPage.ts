@@ -4,10 +4,13 @@ import type { HTTPResponse, Page as BrowserPage } from 'puppeteer-core';
 import { maxTries } from '../constants/crawlerconstants.ts';
 import { calculInterestScore } from './calculInterest.ts';
 import { getFailureOutcome, isTemporaryStatus } from './getFailureOutcome.ts';
+import type { NavigationError } from './getFailureOutcome.ts';
+import { readAnswer } from './readAnswer.ts';
 import { getErrorText } from '../lib/getErrorText.ts';
 import { getHostFilter } from '../lib/hosts.ts';
 import { wait, getUrlParts, getDomain, normalizeUrl } from '../lib/tools.ts';
 import type {
+    Answer,
     ClaimedPage,
     Config,
     Link,
@@ -299,7 +302,13 @@ export async function __tryToFetchPage(
                 return this.__tryToFetchPage(page, errorCount + 1);
         }
 
-        const retryDate = await this.mongoManager.saveFailedPage(page, message);
+        const { httpStatus = null, blocked = false } = (err ??
+            {}) as NavigationError;
+        const retryDate = await this.mongoManager.saveFailedPage(
+            page,
+            message,
+            { httpStatus, blocked },
+        );
         const nextTry = retryDate
             ? `next try after ${retryDate.toISOString()}`
             : 'given up';
@@ -344,13 +353,13 @@ export async function __navigate(
 }
 
 /**
- * @throws {Error} with isNavigationError and httpStatus, when the server answers with a temporary error
+ * @throws {Error} with isNavigationError and the answer, when the server answers with a temporary error
  */
-function checkHttpStatus(httpStatus: number | undefined) {
-    if (isTemporaryStatus(httpStatus))
-        throw Object.assign(new Error(`HTTP status ${httpStatus}`), {
+function checkHttpStatus(answer: Answer) {
+    if (isTemporaryStatus(answer.httpStatus))
+        throw Object.assign(new Error(`HTTP status ${answer.httpStatus}`), {
             isNavigationError: true,
-            httpStatus,
+            ...answer,
         });
 }
 
@@ -418,7 +427,12 @@ export async function fetchPage(
     // before the status, and from the answer: the tab does not show the url of an error without content
     const answeredUrl = response?.url() ?? this.page!.url();
     if (await this.__skipRefusedRedirection(page, answeredUrl)) return [];
-    checkHttpStatus(response?.status());
+    const answer = readAnswer(response);
+    if (answer.blocked)
+        this.log(
+            `the site blocks the crawler (HTTP status ${answer.httpStatus}) - ${page.url}`,
+        );
+    checkHttpStatus(answer);
 
     if (this.config.waitForBodyAppear) {
         await Promise.all([
@@ -447,13 +461,18 @@ export async function fetchPage(
     const links = this.__scoreLinks(pageData.links, pageData.language);
     this.logTimeEnd('time to calculate links score');
 
-    await this.__runPlugins('onPageIsFetched', { ...page, ...pageData, links });
+    await this.__runPlugins('onPageIsFetched', {
+        ...page,
+        ...answer,
+        ...pageData,
+        links,
+    });
 
     // save all data
     this.logTime('time to save fetchData in mongo');
     // the links first: once the page is marked as fetched, nothing would find them again
     const discoveredPages = await this.__insertLinks(links);
-    await this.mongoManager.saveCrawledPage(page, pageData);
+    await this.mongoManager.saveCrawledPage(page, { ...answer, ...pageData });
 
     this.logTimeEnd('time to save fetchData in mongo');
     return discoveredPages;

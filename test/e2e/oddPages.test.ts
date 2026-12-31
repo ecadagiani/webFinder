@@ -205,6 +205,27 @@ describe('Odd pages', () => {
             );
         });
 
+        it('should store the status of each answer, and mark the pages that block the crawler', () => {
+            const answers = [
+                'http://odd.test/',
+                'http://odd.test/gone',
+                'http://odd.test/forbidden',
+                'http://odd.test/challenge',
+                'http://unknown.test/',
+            ].map((url) => {
+                const { fetched, httpStatus, blocked } = getPage(url);
+                return { fetched, httpStatus, blocked };
+            });
+
+            assert.deepEqual(answers, [
+                { fetched: true, httpStatus: 200, blocked: false },
+                { fetched: true, httpStatus: 410, blocked: false },
+                { fetched: true, httpStatus: 403, blocked: true },
+                { fetched: false, httpStatus: 503, blocked: true },
+                { fetched: false, httpStatus: null, blocked: false },
+            ]);
+        });
+
         it('should skip a page redirected to an excluded domain that answers with 503', () => {
             assert.deepEqual(getState('http://odd.test/moved-busy'), isFetched);
         });

@@ -27,6 +27,8 @@ class ReactPlugin extends CrawlerPlugin {
      * @param {boolean} pageData.match - if the page was matched or not
      * @param {Array<string>} pageData.matchTags - the matched tags
      * @param {string} pageData.language - the page language
+     * @param {number} pageData.httpStatus - the HTTP status, null without answer
+     * @param {boolean} pageData.blocked - if the site refuses the crawler
      * @param {string} pageData.url - the page url
      * @param {ObjectId} pageData._id - the page id
      * @param {Array<linkObject>} pageData.links - An object with the key {href, domain, texts, interestScore} for each link in fetched page

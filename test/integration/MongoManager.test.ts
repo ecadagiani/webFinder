@@ -706,6 +706,8 @@ describe('MongoManager', () => {
                 match: true,
                 matchTags: ['root'],
                 language: 'en',
+                httpStatus: 200,
+                blocked: false,
             });
 
             const saved = await manager.getPage(url);
@@ -714,6 +716,8 @@ describe('MongoManager', () => {
             assert.equal(saved!.match, true);
             assert.deepEqual(saved!.matchTags, ['root']);
             assert.equal(saved!.language, 'en');
+            assert.equal(saved!.httpStatus, 200);
+            assert.equal(saved!.blocked, false);
             assert.equal(saved!.error, false);
             assert.equal(saved!.errorMessage, null);
             assert.equal(saved!.nbTries, 0);
@@ -763,6 +767,33 @@ describe('MongoManager', () => {
             assert.deepEqual(saved!.retryDate, retryDate);
             assert.ok(retryDate! > later(59 * MINUTE));
             assert.ok(retryDate! <= later(60 * MINUTE));
+        });
+
+        it('should save the answer of a page that failed', async () => {
+            const page = await manager.insertAndClaimPage(url);
+
+            await manager.saveFailedPage(page!, 'HTTP status 429', {
+                httpStatus: 429,
+                blocked: true,
+            });
+
+            const saved = await manager.getPage(url);
+            assert.equal(saved!.httpStatus, 429);
+            assert.equal(saved!.blocked, true);
+        });
+
+        it('should forget the last answer when the next try has none', async () => {
+            await manager.insertPage({ url });
+            await manager.saveFailedPage({ url, nbTries: 1 }, 'busy', {
+                httpStatus: 429,
+                blocked: true,
+            });
+
+            await manager.saveFailedPage({ url, nbTries: 2 }, 'refused');
+
+            const saved = await manager.getPage(url);
+            assert.equal(saved!.httpStatus, null);
+            assert.equal(saved!.blocked, false);
         });
 
         it('should wait longer after each failure', async () => {
