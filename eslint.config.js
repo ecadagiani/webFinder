@@ -20,7 +20,11 @@ export default [
         languageOptions: { parser: typescriptParser },
     },
     {
-        files: ['test/**/*.js', 'example/**/*.js', 'dev.mongo-init.js'],
+        files: [
+            'test/e2e/plugins/*.js',
+            'example/**/*.js',
+            'dev.mongo-init.js',
+        ],
         languageOptions: { sourceType: 'commonjs' },
     },
     {
