@@ -65,6 +65,10 @@ const rules: Partial<Record<keyof UserConfig, Rule>> = {
         isRandRange,
     ],
     domainWhitelist: ['an array of hosts', Array.isArray],
+    browserMaxPages: [
+        'an integer above 0, or null to keep the same browser',
+        (value) => value === null || isPositiveInteger(value),
+    ],
     interestLanguage: ['an array of strings', isStringArray],
     searchEngine: [
         'the name of a file of src/searchEngines without its extension, or null to turn the search off',

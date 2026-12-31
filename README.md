@@ -197,6 +197,7 @@ The results are filtered and scored like the links of a page: the title is the t
 
 | Option | Default | Effect |
 | --- | --- | --- |
+| `browserMaxPages` | `1000` | Number of pages, new tries included, after which a crawler replaces its browser, which frees the memory that Chromium keeps. The cookies are kept, but not the other data of the sites, such as `localStorage`. `null` keeps the same browser. |
 | `browserLanguage` | `"en-US"` | Language asked to the sites, in the `Accept-Language` header. |
 | `browserOptions` | `{ "acceptInsecureCerts": true, "headless": true }` | [Options of `puppeteer.launch`](https://pptr.dev/). By default, invalid certificates are accepted. A browser that is not headless needs the `headful` image. `executablePath` wins over the variable `PUPPETEER_EXECUTABLE_PATH`. |
 

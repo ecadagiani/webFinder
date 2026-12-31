@@ -1,5 +1,5 @@
 import puppeteer from 'puppeteer-core';
-import type { Browser, Page as BrowserPage } from 'puppeteer-core';
+import type { Browser, Cookie, Page as BrowserPage } from 'puppeteer-core';
 
 import { defaultConfig } from '../constants/defaultConfig.ts';
 import {
@@ -66,6 +66,8 @@ export class Crawler {
     mongoManager!: MongoManager;
     /** null when the search is off */
     searchEngine: SearchEngine | null = null;
+    /** pages loaded by the current browser, new tries included */
+    __nbBrowserPages = 0;
     __status: CrawlerStatus = crawlerStatusType.initial;
     __url = '';
     __plugins: Partial<CrawlerPlugin>[] = [];
@@ -136,6 +138,7 @@ export class Crawler {
         this.browser = await puppeteer.launch(
             getLaunchOptions(this.config, process.env),
         );
+        this.__nbBrowserPages = 0;
     }
 
     async initPage() {
@@ -167,10 +170,38 @@ export class Crawler {
     }
 
     /**
+     * Give a new tab to the next page, in another browser when this one has loaded browserMaxPages pages
+     */
+    async renewPage() {
+        const { browserMaxPages } = this.config;
+        const isWorn =
+            browserMaxPages !== null &&
+            this.__nbBrowserPages >= browserMaxPages;
+        await (isWorn ? this.__replaceBrowser() : this.__replaceTab());
+        this.__nbBrowserPages += 1;
+    }
+
+    /**
+     * Chromium keeps memory from the pages that it has loaded: only its end frees all of it.
+     * The cookies go to the new browser, so that the sites see the same visitor.
+     */
+    async __replaceBrowser() {
+        this.log(`new browser after ${this.__nbBrowserPages} pages`);
+        let cookies: Cookie[] = [];
+        try {
+            cookies = await withTimeout(this.browser!.cookies(), CLOSE_TIMEOUT);
+        } catch (err) {
+            this.logError('the cookies are lost:', (err as Error).message);
+        }
+        await this.restartBrowser();
+        await this.browser!.setCookie(...cookies);
+    }
+
+    /**
      * Take a new tab, and close the others: the scripts of a page could cancel or replace the load of the
      * next one, and the windows that it opens would run for ever
      */
-    async renewPage() {
+    async __replaceTab() {
         const previousPage = this.page;
         try {
             // first: a browser with a screen ends with its last tab

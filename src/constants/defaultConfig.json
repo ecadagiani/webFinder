@@ -5,6 +5,7 @@
     "loop": true,
     "start": "",
     "searchSelectors": [],
+    "browserMaxPages": 1000,
     "browserLanguage": "en-US",
     "browserOptions": {
         "acceptInsecureCerts": true,

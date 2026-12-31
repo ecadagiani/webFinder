@@ -216,6 +216,76 @@ describe('Crawler.renewPage', () => {
     });
 });
 
+describe('Crawler.renewPage with browserMaxPages', () => {
+    it('should keep the browser until it has loaded this number of pages', async (t) => {
+        const crawler: TestCrawler = new Crawler({ browserMaxPages: 3 }, 1);
+        crawler.__nbBrowserPages = 2;
+        crawler.__replaceTab = t.mock.fn();
+        crawler.__replaceBrowser = t.mock.fn();
+
+        await crawler.renewPage();
+
+        assert.equal(crawler.__replaceBrowser.mock.callCount(), 0);
+        assert.equal(crawler.__nbBrowserPages, 3);
+    });
+
+    it('should replace the browser once it has loaded this number of pages', async (t) => {
+        const crawler: TestCrawler = new Crawler({ browserMaxPages: 3 }, 1);
+        crawler.__nbBrowserPages = 3;
+        crawler.__replaceTab = t.mock.fn();
+        crawler.__replaceBrowser = t.mock.fn();
+
+        await crawler.renewPage();
+
+        assert.equal(crawler.__replaceBrowser.mock.callCount(), 1);
+        assert.equal(crawler.__replaceTab.mock.callCount(), 0);
+    });
+
+    it('should never replace the browser when it is null', async (t) => {
+        const crawler: TestCrawler = new Crawler({ browserMaxPages: null }, 1);
+        crawler.__nbBrowserPages = 100000;
+        crawler.__replaceTab = t.mock.fn();
+        crawler.__replaceBrowser = t.mock.fn();
+
+        await crawler.renewPage();
+
+        assert.equal(crawler.__replaceBrowser.mock.callCount(), 0);
+    });
+});
+
+describe('Crawler.__replaceBrowser', () => {
+    it('should give the cookies to the new browser', async (t) => {
+        const crawler: TestCrawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
+        crawler.browser = { cookies: async () => [{ name: 'a', value: '1' }] };
+        const setCookie = t.mock.fn();
+        crawler.restartBrowser = async () => {
+            crawler.browser = { setCookie };
+        };
+
+        await crawler.__replaceBrowser();
+
+        assert.deepEqual(setCookie.mock.calls[0].arguments, [
+            { name: 'a', value: '1' },
+        ]);
+    });
+
+    it('should replace a browser that does not give its cookies', async (t) => {
+        const crawler: TestCrawler = new Crawler({}, 1);
+        crawler.log = t.mock.fn();
+        crawler.logError = t.mock.fn();
+        crawler.browser = {
+            cookies: () => Promise.reject(new Error('no answer')),
+            setCookie: t.mock.fn(),
+        };
+        crawler.restartBrowser = t.mock.fn();
+
+        await crawler.__replaceBrowser();
+
+        assert.equal(crawler.restartBrowser.mock.callCount(), 1);
+    });
+});
+
 describe('Crawler.restartBrowser', () => {
     it('should close the browser, then open another one with a tab', async () => {
         const crawler: TestCrawler = new Crawler({}, 1);
