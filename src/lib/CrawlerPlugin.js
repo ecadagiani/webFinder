@@ -38,7 +38,7 @@ class CrawlerPlugin {
      * @param page - The pupeeter page instance
      * @param config - The config (config.json)
      * @param url - The page url
-     * @return {{match, matchTags}} match - NB: the page will be marked as match=true, if one or more plugins return true
+     * @return {{match: boolean, matchTags: Array<string>}} the page matches if one or more plugins return match: true in this object. A returned true is ignored.
      */
     match(page, config, url) {
         return {
@@ -61,6 +61,7 @@ class CrawlerPlugin {
     /**
      * Before recover the new link. You can return a new url to fetch
      * PS: If you have multiple plugin with multiple 'setNewLink', i can't predict which plugin will be selected.
+     * A page that waits for its next try, that had 5 tries without success, or that another crawler holds, is ignored: the logs tell it.
      * @param {Array<Object>} previousDiscoveredPages - the pages of the database {_id, url, domain, fetchInterest...} linked by the previous crawled page
      * @return {string|null} return the url of the futur page to fetch
      */

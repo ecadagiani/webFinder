@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Returning</title>
+    </head>
+    <body>
+        <script>
+            addEventListener('beforeunload', () =>
+                setTimeout(() => (location.href = '/trap.html'), 0),
+            );
+        </script>
+        <a href="/slow-after-return"
+            >Slow page, still loading when this one leaves</a
+        >
+    </body>
+</html>

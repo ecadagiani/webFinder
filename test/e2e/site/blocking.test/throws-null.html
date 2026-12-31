@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Throws null</title>
+    </head>
+    <body>
+        <script>
+            document.querySelectorAll = () => {
+                throw null;
+            };
+        </script>
+    </body>
+</html>

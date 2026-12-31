@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Late alert</title>
+    </head>
+    <body>
+        <script>
+            addEventListener('load', () =>
+                setTimeout(() => alert('Hello'), 250),
+            );
+        </script>
+        <a href="/after-late-alert.html">After the alert</a>
+    </body>
+</html>
