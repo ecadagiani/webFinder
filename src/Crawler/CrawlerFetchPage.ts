@@ -422,6 +422,11 @@ export async function fetchPage(
     // access to the page and set page fetching
     await this.__runPlugins('onFetchPage', page);
 
+    // last, so that nothing separates the turn of this crawler from its request
+    this.logTime('time to wait for the domain');
+    await wait(await this.mongoManager.reserveLoad(page.domain));
+    this.logTimeEnd('time to wait for the domain');
+
     this.logTime('time to navigate');
     const response = await this.__navigate(page.url);
     // before the status, and from the answer: the tab does not show the url of an error without content

@@ -243,7 +243,11 @@ describe('checkConfig', () => {
 
     it('should accept to wait for nothing', () => {
         assert.doesNotThrow(() =>
-            checkConfig({ timeBetweenTwoFetch: 0, crawlerProcessExitWait: 0 }),
+            checkConfig({
+                timeBetweenTwoFetch: 0,
+                timeBetweenTwoFetchPerDomain: 0,
+                crawlerProcessExitWait: 0,
+            }),
         );
     });
 
@@ -251,6 +255,13 @@ describe('checkConfig', () => {
         assert.throws(() => checkConfig({ timeBetweenTwoFetch: '2000' }), {
             message:
                 'The option "timeBetweenTwoFetch" must be a number of milliseconds, from 0 to 2147483647',
+        });
+    });
+
+    it('should reject a negative timeBetweenTwoFetchPerDomain', () => {
+        assert.throws(() => checkConfig({ timeBetweenTwoFetchPerDomain: -1 }), {
+            message:
+                'The option "timeBetweenTwoFetchPerDomain" must be a number of milliseconds, from 0 to 2147483647',
         });
     });
 

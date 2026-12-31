@@ -22,6 +22,9 @@ const config = {
     mongoSampleSize: 1000,
     loopMaxTimeout: 60000,
     timeBetweenTwoFetch: 1000,
+    timeBetweenTwoFetchPerDomain: 1000,
+    nbCrawler: 3,
+    maxErrorFetchPage: 3,
     pluginTimeout: 3000,
     crawlerProcessExitWait: 2000,
     domainScoreFunction: (domain: string, nbFetch: number) => nbFetch * -5,
@@ -672,7 +675,12 @@ describe('MongoManager', () => {
 
         it('should keep the try counted when the page has blocked its crawler', async () => {
             const hungManager = new MongoManager(
-                { ...config, loopMaxTimeout: 50, timeBetweenTwoFetch: 0 },
+                {
+                    ...config,
+                    loopMaxTimeout: 50,
+                    timeBetweenTwoFetch: 0,
+                    timeBetweenTwoFetchPerDomain: 0,
+                },
                 'Test hung',
             );
             await hungManager.init();
@@ -999,6 +1007,68 @@ describe('MongoManager', () => {
 
             const { nbFetch, score } = (await manager.getDomain('a.test'))!;
             assert.deepEqual({ nbFetch, score }, { nbFetch: 1, score: -5 });
+        });
+    });
+
+    describe('reserveLoad', () => {
+        const isAbout = (wait: number, expected: number) =>
+            wait <= expected && wait > expected - 500;
+
+        beforeEach(async () => {
+            await manager.insertPage({ url: 'http://a.test/' });
+            await manager.insertPage({ url: 'http://b.test/' });
+        });
+
+        it('should give their turns to the crawlers one after the other', async () => {
+            const waits = await Promise.all([
+                manager.reserveLoad('a.test'),
+                otherManager.reserveLoad('a.test'),
+                manager.reserveLoad('a.test'),
+            ]);
+
+            const [first, second, third] = waits.sort((a, b) => a - b);
+            assert.ok(isAbout(first, 0), `${first}`);
+            assert.ok(isAbout(second, 1000), `${second}`);
+            assert.ok(isAbout(third, 2000), `${third}`);
+        });
+
+        it('should not make a domain wait for another one', async () => {
+            await manager.reserveLoad('a.test');
+
+            assert.equal(await otherManager.reserveLoad('b.test'), 0);
+        });
+
+        it('should not wait when the last load is old enough', async () => {
+            await domains.updateOne(
+                { domain: 'a.test' },
+                { $set: { lastLoadDate: ago(1100) } },
+            );
+
+            assert.equal(await manager.reserveLoad('a.test'), 0);
+        });
+
+        it('should not wait longer than one turn per crawler', async () => {
+            await domains.updateOne(
+                { domain: 'a.test' },
+                { $set: { lastLoadDate: later(HOUR) } },
+            );
+
+            assert.equal(await manager.reserveLoad('a.test'), 3000);
+        });
+
+        it('should store nothing when there is no time to wait', async () => {
+            const hurriedManager = new MongoManager(
+                { ...config, timeBetweenTwoFetchPerDomain: 0 },
+                'Test hurried',
+            );
+            await hurriedManager.init();
+
+            const wait = await hurriedManager.reserveLoad('a.test');
+
+            await hurriedManager.close();
+            const domain = await manager.getDomain('a.test');
+            assert.equal(wait, 0);
+            assert.equal(domain!.lastLoadDate, undefined);
         });
     });
 

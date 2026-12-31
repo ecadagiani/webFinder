@@ -11,7 +11,11 @@ import { PageSchema } from './PageSchema.ts';
 import { DomainSchema } from './DomainSchema.ts';
 import { SearchSchema } from './SearchSchema.ts';
 import { getMongoUri } from './getMongoUri.ts';
-import { getMaxSilence, getClaimDuration } from './getClaimDuration.ts';
+import {
+    getMaxDomainWait,
+    getMaxSilence,
+    getClaimDuration,
+} from './getClaimDuration.ts';
 import { maxTries } from '../constants/crawlerconstants.ts';
 import { getHostsPattern } from '../lib/hosts.ts';
 import { wait, getDomain, normalizeUrl } from '../lib/tools.ts';
@@ -124,6 +128,9 @@ type MongoManagerConfig = Pick<
     | 'domainWhitelist'
     | 'loopMaxTimeout'
     | 'timeBetweenTwoFetch'
+    | 'timeBetweenTwoFetchPerDomain'
+    | 'nbCrawler'
+    | 'maxErrorFetchPage'
     | 'pluginTimeout'
     | 'crawlerProcessExitWait'
 >;
@@ -144,6 +151,8 @@ export class MongoManager {
     __excludedHosts: RegExp;
     __claimDuration: number;
     __maxCrawlDuration: number;
+    __domainDelay: number;
+    __maxDomainWait: number;
     // set by init
     __connection!: Connection;
     __PageModel!: Model<Page>;
@@ -167,6 +176,8 @@ export class MongoManager {
         this.__claimDuration = getClaimDuration(config);
         // A hung crawler gets the same SIGTERM as a normal stop: only the age of its claim tells them apart
         this.__maxCrawlDuration = getMaxSilence(config);
+        this.__domainDelay = config.timeBetweenTwoFetchPerDomain;
+        this.__maxDomainWait = getMaxDomainWait(config);
         this.id = id;
     }
 
@@ -283,6 +294,42 @@ export class MongoManager {
                 ),
             },
         );
+    }
+
+    /**
+     * Take the next turn to load a page of a domain, among all the crawlers
+     * @return the time to wait before the load, in ms
+     */
+    async reserveLoad(domain: string): Promise<number> {
+        if (this.__domainDelay === 0) return 0;
+        const now = Date.now();
+        const nextTurn = {
+            $ifNull: [
+                { $add: ['$lastLoadDate', this.__domainDelay] },
+                new Date(now),
+            ],
+        };
+        // a turn further away comes from other options, or from a clock that has changed
+        const lastTurn = new Date(now + this.__maxDomainWait);
+        const reserved = await this.__DomainModel
+            .findOneAndUpdate(
+                { domain },
+                [
+                    {
+                        $set: {
+                            lastLoadDate: {
+                                $max: [
+                                    new Date(now),
+                                    { $min: [nextTurn, lastTurn] },
+                                ],
+                            },
+                        },
+                    },
+                ],
+                { returnDocument: 'after', updatePipeline: true },
+            )
+            .lean();
+        return (reserved?.lastLoadDate?.getTime() ?? now) - now;
     }
 
     async getDomain(domain: string) {
