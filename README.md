@@ -53,7 +53,7 @@ A page that cannot be loaded, because of an unknown host, a refused connection, 
 
 ## Crawl with respect
 
-webFinder does not read `robots.txt`, and does not say that it is a crawler: check yourself that the sites accept to be crawled. `timeBetweenTwoFetch` sets the pace of each crawler, not of the whole application: with `nbCrawler` crawlers on the same site, the site receives up to `nbCrawler` times more requests. Raise it for a small site, and exclude the sites you must not visit with `domainWhitelist`.
+webFinder does not read `robots.txt`, and does not say that it is a crawler: check yourself that the sites accept to be crawled. By default, all the crawlers together load at most one page per second of the same site: raise `timeBetweenTwoFetchPerDomain` for a small site, and exclude the sites you must not visit with `domainWhitelist`.
 
 ## Configuration
 
@@ -84,7 +84,7 @@ Your value replaces the default one, with two exceptions:
 - `mongo`, `browserOptions` and `interestRandRange` are merged key by key.
 - An array that has a `merge...` option is added to the default array. Set this option to `false` to replace the default array.
 
-All durations are numbers, in milliseconds. 0 is refused, except for `timeBetweenTwoFetch`, `crawlerProcessExitWait` and `mongo.timeBetweenEachConnectionTry`.
+All durations are numbers, in milliseconds. 0 is refused, except for `timeBetweenTwoFetch`, `timeBetweenTwoFetchPerDomain`, `crawlerProcessExitWait` and `mongo.timeBetweenEachConnectionTry`.
 
 ### Crawl
 
@@ -94,6 +94,7 @@ All durations are numbers, in milliseconds. 0 is refused, except for `timeBetwee
 | `nbCrawler` | `1` | Number of crawlers. |
 | `loop` | `true` | With `false`, each crawler loads one page, then the application stops, with exit code 0, or 1 if a crawler failed. A page that cannot be loaded is not a failure of the crawler: read its `error` field. |
 | `timeBetweenTwoFetch` | `1000` | Minimum time between the starts of two pages, for one crawler. |
+| `timeBetweenTwoFetchPerDomain` | `1000` | Minimum time between two pages of the same domain, for all the crawlers together, new attempts included. A crawler that has chosen a page waits for its turn, even if another domain is free. A domain is a host name: `example.com` and `www.example.com` are two of them. The images and scripts of a page, and the end of a redirection to another domain, do not count. `0` for no limit. |
 | `waitForPageLoadTimeout` | `30000` | Maximum time to load a page. |
 | `waitForBodyAppear` | `true` | After the load, wait for the content (a `body`, `frameset` or `svg` element), and at least 500 ms. |
 | `timeoutForBodyAppear` | `5000` | Maximum time to wait for the content. |
@@ -404,6 +405,7 @@ Fields of `domains`:
 | `score` | Result of `domainScoreFunction` for `nbFetch`. |
 | `errorScore` | Result of `domainScoreFunction` for `nbFetch + nbError`. It replaces `score` during the hour after `errorDate`. |
 | `errorDate` | Date of the last failure. |
+| `lastLoadDate` | Date of the last load of a page, or of the next one if a crawler waits for its turn. |
 | `createdAt`, `updatedAt` | Dates of the first and of the last write of the domain. |
 
 Fields of `searches`, one document per page of results:
@@ -510,7 +512,7 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 - A page is given up about 85 hours after its first failure, even if the cause was an outage on your side.
 - A page that hangs its crawler is tried again at once, up to 5 times, about 4 minutes each with the default `loopMaxTimeout`.
 - A site can lower the priority of another one for an hour, with many bad links to it.
-- A crawler that was killed keeps its page for about 4 minutes with the default options: `loopMaxTimeout`, `pluginTimeout`, `crawlerProcessExitWait`, twice `timeBetweenTwoFetch`, and 1 second. It also leaves its Chromium profile, a few megabytes, in the `/tmp` of the container.
+- A crawler that was killed keeps its page for about 4 minutes with the default options: `loopMaxTimeout`, `pluginTimeout`, `crawlerProcessExitWait`, twice `timeBetweenTwoFetch`, `timeBetweenTwoFetchPerDomain` for each crawler and each attempt of `maxErrorFetchPage`, and 1 second. It also leaves its Chromium profile, a few megabytes, in the `/tmp` of the container.
 - A private host is recognized by its name only: a public name that leads to a private address is crawled.
 - A page that sends the browser elsewhere with a script is read where the browser is about 500 ms after the load, and stored under its own URL.
 - There is no limit to the number of links stored per page.
