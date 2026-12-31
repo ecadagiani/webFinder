@@ -45,6 +45,7 @@ import { __tryToGetNewPage, __getNewPage } from './CrawlerGetNewLink.ts';
 import { __search } from './CrawlerSearch.ts';
 
 const CLOSE_TIMEOUT = 1000;
+const HEADLESS_NAME = 'HeadlessChrome';
 
 /** A function of the other files, once it is bound to its crawler */
 type Bound<T> = OmitThisParameter<T>;
@@ -66,6 +67,8 @@ export class Crawler {
     mongoManager!: MongoManager;
     /** null when the search is off */
     searchEngine: SearchEngine | null = null;
+    /** replaces the one of the browser, once it is known that it tells the headless mode */
+    __userAgent: string | null = null;
     /** pages loaded by the current browser, new tries included */
     __nbBrowserPages = 0;
     __status: CrawlerStatus = crawlerStatusType.initial;
@@ -134,9 +137,23 @@ export class Crawler {
         await this.__runPlugins('onInit');
     }
 
+    /**
+     * Without a screen, Chromium calls itself HeadlessChrome, which many sites refuse.
+     * Only the browser knows the rest of its user agent, and only takes another one when it starts:
+     * the first browser of a crawler is thus started twice.
+     */
     async initBrowser() {
+        await this.__launchBrowser();
+        const userAgent = await this.browser!.userAgent();
+        if (!userAgent.includes(HEADLESS_NAME)) return;
+        this.__userAgent = userAgent.replace(HEADLESS_NAME, 'Chrome');
+        await this.closeBrowser();
+        await this.__launchBrowser();
+    }
+
+    async __launchBrowser() {
         this.browser = await puppeteer.launch(
-            getLaunchOptions(this.config, process.env),
+            getLaunchOptions(this.config, process.env, this.__userAgent),
         );
         this.__nbBrowserPages = 0;
     }

@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import type { Browser, LaunchOptions } from 'puppeteer-core';
 
 import { Crawler } from '../../src/Crawler/Crawler.ts';
 import type { TestCrawler } from '../fake.ts';
@@ -311,5 +314,60 @@ describe('Crawler.stop', () => {
         assert.deepEqual(crawler.mongoManager.close.mock.calls[0].arguments, [
             { hasFailed: true },
         ]);
+    });
+});
+
+describe('Crawler.initBrowser', () => {
+    /** A browser that takes the user agent of its arguments, as Chromium does */
+    function mockLaunch(t: TestContext, ownUserAgent: string) {
+        const calls: string[] = [];
+        t.mock.method(puppeteer, 'launch', async ({ args }: LaunchOptions) => {
+            const userAgent =
+                args!
+                    .findLast((arg) => arg.startsWith('--user-agent='))
+                    ?.replace('--user-agent=', '') ?? ownUserAgent;
+            calls.push(`launch ${userAgent}`);
+            return {
+                userAgent: async () => userAgent,
+                close: async () => calls.push('close'),
+            } as unknown as Browser;
+        });
+        return calls;
+    }
+
+    it('should start the browser again when it tells that it is headless', async (t) => {
+        const calls = mockLaunch(t, 'X11 HeadlessChrome/156 Safari');
+        const crawler = new Crawler({}, 1);
+
+        await crawler.initBrowser();
+
+        assert.deepEqual(calls, [
+            'launch X11 HeadlessChrome/156 Safari',
+            'close',
+            'launch X11 Chrome/156 Safari',
+        ]);
+    });
+
+    it('should start the next browsers once', async (t) => {
+        const calls = mockLaunch(t, 'X11 HeadlessChrome/156 Safari');
+        const crawler = new Crawler({}, 1);
+        await crawler.initBrowser();
+        calls.length = 0;
+
+        await crawler.initBrowser();
+
+        assert.deepEqual(calls, ['launch X11 Chrome/156 Safari']);
+    });
+
+    it('should start once a browser that has a screen, or a user agent chosen by the user', async (t) => {
+        const calls = mockLaunch(t, 'X11 HeadlessChrome/156 Safari');
+        const crawler = new Crawler(
+            { browserOptions: { args: ['--user-agent=MyBot/1.0'] } },
+            1,
+        );
+
+        await crawler.initBrowser();
+
+        assert.deepEqual(calls, ['launch MyBot/1.0']);
     });
 });

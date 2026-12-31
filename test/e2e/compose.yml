@@ -39,6 +39,7 @@ services:
                     - odd.test
                     - plugin.test
                     - search.test
+                    - visitor.test
         healthcheck:
             test:
                 - CMD

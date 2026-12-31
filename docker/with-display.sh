@@ -7,7 +7,7 @@ set -e
 
 screen=$(mktemp -u)
 mkfifo "$screen"
-xvfb-run --auto-servernum --server-args='-screen 0 1024x768x24' \
+xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' \
     sh -c 'echo "$DISPLAY $XAUTHORITY"; exec sleep infinity' > "$screen" &
 # Fails, instead of waiting forever, when xvfb-run ends without a screen
 read -r DISPLAY XAUTHORITY < "$screen"
