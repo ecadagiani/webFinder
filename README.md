@@ -2,7 +2,7 @@
 
 webFinder is a web crawler that looks for the pages you describe. It starts from the URLs you give, follows the most promising links in Chromium, and stores every page it finds in MongoDB, with a mark on those that match.
 
-You describe a matching page with CSS selectors, or with a plugin written in JavaScript that receives the [Puppeteer](https://pptr.dev/) page. webFinder runs in Docker.
+You describe a matching page with CSS selectors, or with a plugin written in JavaScript or TypeScript that receives the [Puppeteer](https://pptr.dev/) page. webFinder runs in Docker.
 
 ## Quick start
 
@@ -226,15 +226,16 @@ The user must exist in the database named by `mongo.database`. webFinder connect
 
 ## Plugins
 
-A plugin is a CommonJS file whose name starts with `Plugin`. Mount it in `/app/src/plugins/` for a crawler plugin, or in `/app/src/managerPlugins/` for a manager plugin. The other files of these folders are not loaded, but a plugin can `require` them.
+A plugin is a file whose name starts with `Plugin`, in JavaScript or TypeScript, and whose default export is a class. Mount it in `/app/src/plugins/` for a crawler plugin, or in `/app/src/managerPlugins/` for a manager plugin. The other files of these folders are not loaded, but a plugin can import them.
 
-This crawler plugin, saved as `PluginWebhook.js`, sends each matching page to a server:
+This crawler plugin, saved as `PluginWebhook.mts`, sends each matching page to a server:
 
-```javascript
-const CrawlerPlugin = require('../lib/CrawlerPlugin');
+```typescript
+import { CrawlerPlugin } from '../lib/CrawlerPlugin.ts';
+import type { FetchedPage } from '../types.ts';
 
-class PluginWebhook extends CrawlerPlugin {
-    async onPageIsFetched({ url, match, matchTags }) {
+export default class PluginWebhook extends CrawlerPlugin {
+    async onPageIsFetched({ url, match, matchTags }: FetchedPage) {
         if (!match) return;
         await fetch('https://example.com/pages', {
             method: 'POST',
@@ -244,10 +245,11 @@ class PluginWebhook extends CrawlerPlugin {
         this.log(`${url} is sent`);
     }
 }
-
-module.exports = PluginWebhook;
 ```
 
+In JavaScript, write the same file without the types, as `PluginWebhook.mjs`. In CommonJS, name it `PluginWebhook.js`, start with `const CrawlerPlugin = require('../lib/CrawlerPlugin')` and end with `module.exports = PluginWebhook`, as in [example/Plugin.js](example/Plugin.js).
+
+- Node.js runs TypeScript by erasing the types: it does not check them, and refuses what is more than a type, such as `enum` or a parameter property. Import a type with `import type`, and write the extension of the imported files. To check the types, put the plugin in `src/plugins/` or `src/managerPlugins/`, and run `npm run typecheck`.
 - Every hook is optional, and can be `async`.
 - Every crawler has its own instance of each crawler plugin, in its own process: they share no memory.
 - An error thrown by a hook, or by the promise it returns, is logged and does not stop the crawl. Any other error, for example in a timer or in a promise without `await`, ends the process: the crawler, or the whole application for a manager plugin.
@@ -259,7 +261,7 @@ module.exports = PluginWebhook;
 
 ### Crawler plugins
 
-They extend [`CrawlerPlugin`](src/lib/CrawlerPlugin.js).
+They extend [`CrawlerPlugin`](src/lib/CrawlerPlugin.ts), whose types are the reference.
 
 | Hook | When | Returned value |
 | --- | --- | --- |
@@ -283,7 +285,7 @@ A stored page has the fields listed in [Stored data](#stored-data), and `_id`. E
 
 ### Manager plugins
 
-They extend [`ManagerPlugin`](src/lib/ManagerPlugin.js), and run in the process of the manager. The value that their hooks return is ignored.
+They extend [`ManagerPlugin`](src/lib/ManagerPlugin.ts), and run in the process of the manager. The value that their hooks return is ignored.
 
 | Hook | When |
 | --- | --- |
@@ -294,7 +296,7 @@ They extend [`ManagerPlugin`](src/lib/ManagerPlugin.js), and run in the process 
 
 ## Search engines
 
-A search engine is a file whose default export is a class, or `module.exports` in CommonJS. Mount it in `/app/src/searchEngines/`: its name without the extension is the value of `searchEngine`. The engines of webFinder are files of [this folder](src/searchEngines), loaded in the same way.
+A search engine is a file in JavaScript or TypeScript whose default export is a class, or `module.exports` in CommonJS. Mount it in `/app/src/searchEngines/`: its name without the extension is the value of `searchEngine`. The engines of webFinder are files of [this folder](src/searchEngines), loaded in the same way. If you run webFinder outside Docker, give the extension `.cjs` to an engine in CommonJS.
 
 This one, saved as `wikipedia.js`, searches in Wikipedia:
 
@@ -446,10 +448,13 @@ docker build --target headful --tag webfinder:headful .
 
 ## Development
 
-You need Node.js 24 or later, and Docker. Install the dependencies with `npm ci`.
+You need Node.js 24.12 or later, and Docker. Install the dependencies with `npm ci`.
+
+The code is in TypeScript, and Node.js runs it as it is: there is nothing to build.
 
 | Command | Effect |
 | --- | --- |
+| `npm run typecheck` | Checks the types with TypeScript. |
 | `npm run lint` | Checks the code with ESLint. |
 | `npm run format` | Formats the files with Prettier. `npm run format:check` only checks them. |
 | `npm test` | Runs the unit tests. |
@@ -459,7 +464,7 @@ You need Node.js 24 or later, and Docker. Install the dependencies with `npm ci`
 | `npm run docker:dev:build` | Builds the development image again, after a change of the dependencies. |
 | `npm run docker:dev:down` | Removes the development containers and their database. |
 
-`docker:dev` and `example/` publish the same port, so they cannot run together. `docker:dev` loads two plugins that you can edit to try the hooks: `src/plugins/dev.PluginTest.js` and `src/managerPlugins/dev.PluginManagerTest.js`.
+`docker:dev` and `example/` publish the same port, so they cannot run together. `docker:dev` loads two plugins that you can edit to try the hooks: `src/plugins/dev.PluginTest.mts` and `src/managerPlugins/dev.PluginManagerTest.mts`.
 
 You can also run webFinder outside Docker, with `config.json` at the root of the repository, a MongoDB, and a Chrome or Chromium whose path is in `PUPPETEER_EXECUTABLE_PATH`:
 
@@ -469,10 +474,12 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 
 | Path | Content |
 | --- | --- |
-| `src/app.js`, `src/Manager.js` | Entry point, and the manager that starts and watches the crawlers. |
-| `src/startCrawler.js`, `src/Crawler/` | Entry point of a crawler process, and the crawl itself. |
+| `src/app.ts`, `src/Manager.ts` | Entry point, and the manager that starts and watches the crawlers. |
+| `src/startCrawler.ts`, `src/Crawler/` | Entry point of a crawler process, and the crawl itself. |
 | `src/mongo/` | Schemas, and choice of the next page in the database. |
 | `src/lib/` | Configuration, base classes of the plugins, tools. |
+| `src/searchEngines/` | Search engines. |
+| `src/types.ts` | Types of the options, and of the stored data. |
 | `src/constants/defaultConfig.json` | Default configuration. |
 | `docker/` | seccomp profile of Chromium, and virtual screen of the `headful` and `dev` images. |
 | `test/` | Unit, integration and end-to-end tests. |
