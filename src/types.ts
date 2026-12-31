@@ -40,6 +40,7 @@ interface PlainOptions {
     browserLanguage: string;
     pluginTimeout: number;
     timeBetweenTwoFetch: number;
+    timeBetweenTwoFetchPerDomain: number;
     waitForPageLoadTimeout: number;
     timeoutForBodyAppear: number;
     waitForBodyAppear: boolean;
@@ -160,6 +161,8 @@ export interface Domain {
     nbError: number;
     errorScore: number;
     errorDate?: Date | null;
+    /** see MongoManager.reserveLoad */
+    lastLoadDate?: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }

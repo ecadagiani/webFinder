@@ -8,6 +8,7 @@
         "password": "password"
     },
     "timeBetweenTwoFetch": 0,
+    "timeBetweenTwoFetchPerDomain": 0,
     "interestRandRange": { "min": 0, "max": 0 },
     "interestMinimumScoreToContinue": 0
 }

@@ -1,13 +1,34 @@
 import type { Config } from '../types.ts';
 
 /**
- * Silence after which the manager stops a crawler, in ms: it gives no news while it waits between two pages
+ * Maximum time that a crawler waits for its turn to load a page of a domain, in ms: each of the others has one turn
  */
-export function getMaxSilence({
-    loopMaxTimeout,
-    timeBetweenTwoFetch,
-}: Pick<Config, 'loopMaxTimeout' | 'timeBetweenTwoFetch'>) {
-    return loopMaxTimeout + timeBetweenTwoFetch;
+export function getMaxDomainWait({
+    nbCrawler,
+    timeBetweenTwoFetchPerDomain,
+}: Pick<Config, 'nbCrawler' | 'timeBetweenTwoFetchPerDomain'>) {
+    return nbCrawler * timeBetweenTwoFetchPerDomain;
+}
+
+type SilenceConfig = Pick<
+    Config,
+    | 'loopMaxTimeout'
+    | 'timeBetweenTwoFetch'
+    | 'nbCrawler'
+    | 'timeBetweenTwoFetchPerDomain'
+    | 'maxErrorFetchPage'
+>;
+
+/**
+ * Silence after which the manager stops a crawler, in ms: it gives no news while it waits between two
+ * pages, nor while it waits for its turn, before each attempt on a page
+ */
+export function getMaxSilence(config: SilenceConfig) {
+    return (
+        config.loopMaxTimeout +
+        config.timeBetweenTwoFetch +
+        config.maxErrorFetchPage * getMaxDomainWait(config)
+    );
 }
 
 /**
@@ -19,13 +40,8 @@ export function getMaxSilence({
  * crawler to stop.
  */
 export function getClaimDuration(
-    config: Pick<
-        Config,
-        | 'loopMaxTimeout'
-        | 'timeBetweenTwoFetch'
-        | 'pluginTimeout'
-        | 'crawlerProcessExitWait'
-    >,
+    config: SilenceConfig &
+        Pick<Config, 'pluginTimeout' | 'crawlerProcessExitWait'>,
 ) {
     return (
         getMaxSilence(config) +

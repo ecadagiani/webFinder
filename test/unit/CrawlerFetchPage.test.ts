@@ -352,6 +352,7 @@ describe('Crawler.fetchPage', () => {
             links: [{ href: 'https://a.com/1', domain: 'a.com', texts: [] }],
         }));
         crawler.mongoManager = {
+            reserveLoad: () => 0,
             insertPage: t.mock.fn(() => Promise.reject(new Error('stopped'))),
             saveCrawledPage: t.mock.fn(),
         };
@@ -373,7 +374,10 @@ describe('Crawler.fetchPage', () => {
             crawler.page = newTab;
         };
         crawler._fetchPageData = () => ({ links: [] });
-        crawler.mongoManager = { saveCrawledPage: t.mock.fn() };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveCrawledPage: t.mock.fn(),
+        };
 
         await crawler.fetchPage({ url: 'https://a.com/' });
 
@@ -394,11 +398,52 @@ describe('Crawler.fetchPage', () => {
             if (hook === 'onFetchPage') tabOfHook = crawler.page;
         };
         crawler._fetchPageData = () => ({ links: [] });
-        crawler.mongoManager = { saveCrawledPage: t.mock.fn() };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveCrawledPage: t.mock.fn(),
+        };
 
         await crawler.fetchPage({ url: 'https://a.com/' });
 
         assert.equal(tabOfHook, newTab);
+    });
+
+    it('should wait for its turn on the domain before the request', async (t) => {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        const crawler: TestCrawler = new Crawler(
+            { waitForBodyAppear: false },
+            1,
+        );
+        crawler.renewPage = t.mock.fn();
+        crawler.page = { goto: t.mock.fn(), url: () => 'https://a.com/' };
+        crawler._fetchPageData = () => ({ links: [] });
+        const { promise: reserved, resolve } = Promise.withResolvers<void>();
+        crawler.mongoManager = {
+            reserveLoad: t.mock.fn(() => {
+                resolve();
+                return 3000;
+            }),
+            saveCrawledPage: t.mock.fn(),
+        };
+
+        const fetched = crawler.fetchPage({
+            url: 'https://a.com/',
+            domain: 'a.com',
+        });
+        await reserved;
+        await new Promise(setImmediate);
+        t.mock.timers.tick(2999);
+        await new Promise(setImmediate);
+        const nbRequestsBefore = crawler.page.goto.mock.callCount();
+        t.mock.timers.tick(1);
+        await fetched;
+
+        assert.deepEqual(
+            crawler.mongoManager.reserveLoad.mock.calls[0].arguments,
+            ['a.com'],
+        );
+        assert.equal(nbRequestsBefore, 0);
+        assert.equal(crawler.page.goto.mock.callCount(), 1);
     });
 
     it('should skip a page redirected to an excluded host that answers with an error', async (t) => {
@@ -416,7 +461,10 @@ describe('Crawler.fetchPage', () => {
             }),
             url: () => 'chrome-error://chromewebdata/',
         };
-        crawler.mongoManager = { saveSkippedPage: t.mock.fn() };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveSkippedPage: t.mock.fn(),
+        };
 
         const pages = await crawler.fetchPage({ url: 'https://a.com/' });
 
@@ -426,6 +474,7 @@ describe('Crawler.fetchPage', () => {
 
     it('should refuse a page answered with a temporary error', async (t) => {
         const crawler: TestCrawler = new Crawler({}, 1);
+        crawler.mongoManager = { reserveLoad: () => 0 };
         crawler.renewPage = t.mock.fn();
         crawler.page = {
             goto: () => ({
@@ -463,7 +512,10 @@ describe('Crawler.fetchPage', () => {
             url: () => 'https://b.com/',
         };
         crawler._fetchPageData = t.mock.fn();
-        crawler.mongoManager = { saveSkippedPage: t.mock.fn() };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveSkippedPage: t.mock.fn(),
+        };
 
         const pages = await crawler.fetchPage({ url: 'https://a.com/' });
 
@@ -496,7 +548,7 @@ describe('Crawler.fetchPage on a site that blocks the crawler', () => {
         const runPlugins = t.mock.fn();
         crawler.__runPlugins = runPlugins;
         const saveCrawledPage = t.mock.fn();
-        crawler.mongoManager = { saveCrawledPage };
+        crawler.mongoManager = { reserveLoad: () => 0, saveCrawledPage };
 
         await crawler.fetchPage({ url: 'https://a.com/' });
 
@@ -534,7 +586,10 @@ describe('Crawler.fetchPage on an error without content', () => {
             waitForSelector: t.mock.fn(),
         };
         crawler._fetchPageData = t.mock.fn();
-        crawler.mongoManager = { saveCrawledPage: t.mock.fn() };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveCrawledPage: t.mock.fn(),
+        };
 
         await crawler.fetchPage({ url: 'https://a.com/' });
 
@@ -578,7 +633,7 @@ describe('Crawler.__tryToFetchPage', () => {
         crawler.fetchPage = t.mock.fn(() => Promise.reject(new Error('crash')));
         crawler.__recoverBrowser = t.mock.fn();
         const saveFailedPage = t.mock.fn(() => null);
-        crawler.mongoManager = { saveFailedPage };
+        crawler.mongoManager = { reserveLoad: () => 0, saveFailedPage };
 
         const pages = await crawler.__tryToFetchPage({ url: 'https://a.com/' });
 
@@ -620,7 +675,10 @@ describe('Crawler.__tryToFetchPage', () => {
         crawler.fetchPage = t.mock.fn(() => Promise.reject(new Error('crash')));
         const recoverBrowser = t.mock.fn();
         crawler.__recoverBrowser = recoverBrowser;
-        crawler.mongoManager = { saveFailedPage: t.mock.fn(() => null) };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveFailedPage: t.mock.fn(() => null),
+        };
 
         await crawler.__tryToFetchPage({ url: 'https://a.com/' });
 
@@ -640,7 +698,10 @@ describe('Crawler.__tryToFetchPage', () => {
                 Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED')),
             ),
         };
-        crawler.mongoManager = { saveFailedPage: t.mock.fn(() => null) };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveFailedPage: t.mock.fn(() => null),
+        };
 
         await crawler.__tryToFetchPage({ url: 'https://a.com/' });
 
@@ -667,6 +728,7 @@ describe('Crawler.__tryToFetchPage', () => {
                 }),
             );
         crawler.mongoManager = {
+            reserveLoad: () => 0,
             saveFailedPage: () => new Date('2026-01-01T10:00:00Z'),
         };
 
@@ -688,7 +750,10 @@ describe('Crawler.__tryToFetchPage', () => {
                     httpStatus: 503,
                 }),
             );
-        crawler.mongoManager = { saveFailedPage: () => null };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveFailedPage: () => null,
+        };
 
         await crawler.__tryToFetchPage({ url: 'https://a.com/', nbTries: 5 });
 
@@ -705,7 +770,10 @@ describe('Crawler.__tryToFetchPage', () => {
         crawler.page = {
             goto: () => Promise.reject(new Error('net::ERR_ABORTED')),
         };
-        crawler.mongoManager = { saveSkippedPage: t.mock.fn() };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveSkippedPage: t.mock.fn(),
+        };
 
         await crawler.__tryToFetchPage({ url: 'https://a.com/file' });
 
@@ -721,7 +789,10 @@ describe('Crawler.__tryToFetchPage', () => {
         crawler.browser = { connected: true };
         crawler.fetchPage = () => Promise.reject(null);
         crawler.__recoverBrowser = t.mock.fn();
-        crawler.mongoManager = { saveFailedPage: t.mock.fn(() => null) };
+        crawler.mongoManager = {
+            reserveLoad: () => 0,
+            saveFailedPage: t.mock.fn(() => null),
+        };
 
         await crawler.__tryToFetchPage({ url: 'https://a.com/' });
 

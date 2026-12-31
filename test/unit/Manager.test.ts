@@ -210,6 +210,7 @@ describe('Manager', () => {
         const manager = new Manager({
             loopMaxTimeout: 3000,
             timeBetweenTwoFetch: 8000,
+            timeBetweenTwoFetchPerDomain: 0,
         });
         manager.crawlerProcess = [fake({ id: 1, lastUpdate: 0 })];
         const stopCrawler = t.mock.method(manager, '__stopCrawler', () => {});
@@ -220,11 +221,33 @@ describe('Manager', () => {
         assert.equal(stopCrawler.mock.callCount(), 0);
     });
 
+    it('should let a crawler wait for its turn on a domain, at each attempt', async (t) => {
+        t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+        const manager = new Manager({
+            loopMaxTimeout: 3000,
+            timeBetweenTwoFetch: 0,
+            nbCrawler: 2,
+            maxErrorFetchPage: 3,
+            timeBetweenTwoFetchPerDomain: 1000,
+        });
+        manager.crawlerProcess = [fake({ id: 1, lastUpdate: 0 })];
+        const stopCrawler = t.mock.method(manager, '__stopCrawler', () => {});
+        await manager.start();
+
+        t.mock.timers.tick(9000);
+        const nbStopsBefore = stopCrawler.mock.callCount();
+        t.mock.timers.tick(1000);
+
+        assert.equal(nbStopsBefore, 0);
+        assert.equal(stopCrawler.mock.callCount(), 1);
+    });
+
     it('should stop a crawler that gives no news for longer', async (t) => {
         t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
         const manager = new Manager({
             loopMaxTimeout: 3000,
             timeBetweenTwoFetch: 8000,
+            timeBetweenTwoFetchPerDomain: 0,
         });
         manager.crawlerProcess = [fake({ id: 1, lastUpdate: 0 })];
         const stopCrawler = t.mock.method(manager, '__stopCrawler', () => {});
