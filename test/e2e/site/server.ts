@@ -34,7 +34,10 @@ function sendManyTest(url: URL, response: ServerResponse) {
         { length: NB_PAGES },
         (_, index) => `/${index + 1}.html`,
     );
-    send(response, getPage(url.pathname, links));
+    // the cookie tells whether the crawler still looks like the same visitor
+    send(response, getPage(url.pathname, links), {
+        headers: url.pathname === '/' ? { 'Set-Cookie': 'visitor=1' } : {},
+    });
 }
 
 /**

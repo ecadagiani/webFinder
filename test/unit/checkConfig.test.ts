@@ -106,6 +106,13 @@ describe('checkConfig', () => {
         );
     });
 
+    it('should reject a browserMaxPages of 0', () => {
+        assert.throws(() => checkConfig({ browserMaxPages: 0 }), {
+            message:
+                'The option "browserMaxPages" must be an integer above 0, or null to keep the same browser',
+        });
+    });
+
     it('should reject a searchSelectors of null', () => {
         assert.throws(() => checkConfig({ searchSelectors: null }), {
             message:
