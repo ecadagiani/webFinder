@@ -5,7 +5,7 @@ const {
     getHostsPattern,
     isPrivateHost,
     getHostFilter,
-} = require('../../src/lib/hosts');
+} = require('../../src/lib/hosts.ts');
 
 describe('getHostsPattern', () => {
     it('should match a host of the list', () => {

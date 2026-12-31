@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
     compileDomainScoreFunction,
-} = require('../../src/lib/compileDomainScoreFunction');
+} = require('../../src/lib/compileDomainScoreFunction.ts');
 
 describe('compileDomainScoreFunction', () => {
     it('should accept an arrow function', () => {

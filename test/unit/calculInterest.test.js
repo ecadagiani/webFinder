@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { calculInterestScore } = require('../../src/Crawler/calculInterest');
+const { calculInterestScore } = require('../../src/Crawler/calculInterest.ts');
 
 // default config: nothing changes the score
 const buildConfig = (fields) => ({

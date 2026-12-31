@@ -44,8 +44,8 @@ services:
         volumes:
             - ./src:/app/src
             - ./dev.config.json:/app/config.json
-            - ./src/plugins/dev.PluginTest.js:/app/src/plugins/PluginTest.js
-            - ./src/managerPlugins/dev.PluginManagerTest.js:/app/src/managerPlugins/PluginManagerTest.js
+            - ./src/plugins/dev.PluginTest.mts:/app/src/plugins/PluginTest.mts
+            - ./src/managerPlugins/dev.PluginManagerTest.mts:/app/src/managerPlugins/PluginManagerTest.mts
 
 volumes:
     mongo_data:

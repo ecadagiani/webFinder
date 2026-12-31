@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { getErrorText } = require('../../src/lib/getErrorText');
+const { getErrorText } = require('../../src/lib/getErrorText.ts');
 
 describe('getErrorText', () => {
     it('should return the message of an error', () => {
