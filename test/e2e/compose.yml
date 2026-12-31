@@ -1,5 +1,5 @@
-# One webFinder, its MongoDB and the site it crawls. stack.js starts it once per scenario, with:
-# - E2E_IMAGE: the image of webFinder, built by run.js
+# One webFinder, its MongoDB and the site it crawls. stack.ts starts it once per scenario, with:
+# - E2E_IMAGE: the image of webFinder, built by run.ts
 # - E2E_CONFIG: the content of config.json for the scenario
 name: webfinder-e2e
 
@@ -24,7 +24,7 @@ services:
 
     site:
         image: node:26-trixie-slim
-        command: ['node', '/site/server.js']
+        command: ['node', '/site/server.ts']
         volumes:
             - ./site:/site:ro
         networks:

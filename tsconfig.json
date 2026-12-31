@@ -17,5 +17,6 @@
         "erasableSyntaxOnly": true,
         "verbatimModuleSyntax": true
     },
-    "include": ["src"]
+    "include": ["src", "test"],
+    "exclude": ["test/e2e/managerPlugins"]
 }
