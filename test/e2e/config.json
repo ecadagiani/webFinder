@@ -1,0 +1,17 @@
+{
+    "nbCrawler": 1,
+    "mongo": {
+        "host": "mongo",
+        "port": "27017",
+        "database": "webfinder",
+        "username": "crawler",
+        "password": "password"
+    },
+    "timeBetweenTwoFetch": 0,
+    "interestRandRange": { "min": 0, "max": 0 },
+    "interestMinimumScoreToContinue": 0,
+    "interestMinimumScoreToFetchDb": -1000,
+    "searchTags": ["webfinder"],
+    "maxCombinationSearchTags": 1,
+    "offsetMaxSearchEngine": 0
+}
