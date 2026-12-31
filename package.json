@@ -21,9 +21,9 @@
     "typecheck": "tsc",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test \"test/unit/**/*.test.js\"",
-    "test:integration": "node test/integration/run.js",
-    "test:e2e": "node test/e2e/run.js",
+    "test": "node --test \"test/unit/**/*.test.ts\"",
+    "test:integration": "node test/integration/run.ts",
+    "test:e2e": "node test/e2e/run.ts",
     "docker:dev": "docker compose -f compose.dev.yml up",
     "docker:dev:down": "docker compose -f compose.dev.yml down -v",
     "docker:dev:build": "docker compose -f compose.dev.yml build"
