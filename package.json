@@ -32,8 +32,8 @@
     "puppeteer-core": "^26.3.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "eslint": "^9.39.5",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "prettier": "^3.10.3"
   }
