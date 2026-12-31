@@ -69,3 +69,8 @@ src/managerPlugins/PluginManagerTest.js
 
 # User configuration
 /config.json
+# Instructions of the AI agents, generated
+.claude/
+.cursor/
+.github/instructions/
+.github/skills/
