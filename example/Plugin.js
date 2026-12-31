@@ -1,6 +1,6 @@
-const WebFinderPlugin = require( '../lib/WebFinderPlugin' );
+const CrawlerPlugin = require( '../lib/CrawlerPlugin' );
 
-class PluginTest extends WebFinderPlugin {
+class PluginTest extends CrawlerPlugin {
 
     constructor( ...params ) {
         super( ...params );
@@ -34,9 +34,9 @@ class PluginTest extends WebFinderPlugin {
 
     /**
      * Before a page was fetched
-     * @param {string} url - page url
+     * @param {Object} page - the page to fetch, with its url
      */
-    onFetchPage( url ) {
+    onFetchPage( page ) {
     }
 
     /**
@@ -79,9 +79,9 @@ class PluginTest extends WebFinderPlugin {
 
     /**
      * After recover the new link to fetch
-     * @param {string} newUrl - the new url fetched
+     * @param {Object} newPage - the next page to fetch, with its url
      */
-    onNewLink( newUrl ) {
+    onNewLink( newPage ) {
     }
 
 }
