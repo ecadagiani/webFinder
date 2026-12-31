@@ -10,6 +10,8 @@ Configurable web crawler. From start URLs, it follows the links with the best sc
 - After a change in `src/mongo/`: `npm run test:integration` too. It starts its own MongoDB container.
 - After any change in `src/`, a default option included, and after a change to the dependencies or the Docker files: `npm run test:e2e`. It builds the image and crawls a local site.
 
+`.github/workflows/ci.yml` runs all of them on each pull request, and `main` requires its jobs by name: a renamed job blocks every merge until the ruleset "Protect main" of GitHub has the new name.
+
 No test and no check loads a third-party site. Do not start `example/` or `npm run docker:dev` to check a change: they crawl the real web.
 
 ## Invariants and pitfalls
