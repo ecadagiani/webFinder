@@ -1,0 +1,17 @@
+# Security updates are turned off in the repository settings: they ignore the 7-day wait of .npmrc.
+# Alerts stay on. Dependabot does not update the npm dependencies of our dependencies here:
+# when an alert is about one of them, run `npm update <package>`, which follows .npmrc.
+version: 2
+updates:
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: weekly
+      cooldown:
+          default-days: 7
+      groups:
+          # a new major version of one refuses the old version of the other
+          eslint:
+              patterns: [eslint, '@eslint/js']
+          minor-and-patch:
+              update-types: [minor, patch]
