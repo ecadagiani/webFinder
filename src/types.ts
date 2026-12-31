@@ -67,10 +67,14 @@ interface PlainOptions {
     mergeInterestTagUrl: boolean;
     uninterestingTagUrlDefaultImpact: number;
     mergeUninterestTagUrl: boolean;
+    /** name of a file of src/searchEngines, null to turn the search off */
+    searchEngine: string | null;
+    /** given to the search engine: each one has its own */
+    searchEngineOptions: Record<string, unknown>;
     searchTags: string[];
     maxCombinationSearchTags: number;
-    offsetMaxSearchEngine: number;
-    searchEngineLanguage: string;
+    maxSearchPage: number;
+    searchTimeout: number;
     mongoSampleSize: number;
     loopMaxTimeout: number;
     nbCrawler: number;
@@ -146,6 +150,21 @@ export interface Domain {
     nbError: number;
     errorScore: number;
     errorDate?: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+/** A search of the database: one page of results */
+export interface Search {
+    _id: Types.ObjectId;
+    engine: string;
+    text: string;
+    /** starts at 1 */
+    page: number;
+    searchedAt?: Date | null;
+    nbResults?: number | null;
+    errorDate?: Date | null;
+    errorMessage?: string | null;
     createdAt: Date;
     updatedAt: Date;
 }

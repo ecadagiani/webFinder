@@ -4,7 +4,7 @@ import type { TagOption, UserConfig } from '../types.ts';
 import { getDomain } from './tools.ts';
 import { compileDomainScoreFunction } from './compileDomainScoreFunction.ts';
 
-const { escapeRegExp } = lodash;
+const { escapeRegExp, isPlainObject } = lodash;
 
 /** What the value must be, for the message, and the function that checks it */
 type Rule = [expected: string, isValid: (value: unknown) => boolean];
@@ -17,6 +17,9 @@ const isMinimumScore = (value: unknown) =>
     value === null || isFiniteNumber(value);
 const isStringArray = (value: unknown) =>
     Array.isArray(value) && value.every((item) => typeof item === 'string');
+const isWordArray = (value: unknown) =>
+    isStringArray(value) &&
+    (value as string[]).every((item) => item.trim() !== '');
 
 // Above it, the timers of Node.js end at once
 const maxDuration = 2 ** 31 - 1;
@@ -63,10 +66,15 @@ const rules: Partial<Record<keyof UserConfig, Rule>> = {
     ],
     domainWhitelist: ['an array of hosts', Array.isArray],
     interestLanguage: ['an array of strings', isStringArray],
-    searchTags: [
-        'an array of strings, empty to turn the search off',
-        isStringArray,
+    searchEngine: [
+        'the name of a file of src/searchEngines without its extension, or null to turn the search off',
+        (value) => value === null || typeof value === 'string',
     ],
+    searchEngineOptions: ['an object', isPlainObject],
+    searchTags: ['an array of strings that are not empty', isWordArray],
+    maxCombinationSearchTags: ['an integer above 0', isPositiveInteger],
+    maxSearchPage: ['an integer above 0', isPositiveInteger],
+    searchTimeout: timeLimit,
     searchSelectors: [
         'an array of { "tag", "selector" }',
         (value) =>
@@ -92,6 +100,7 @@ export function checkConfig(config: UserConfig) {
         if (value !== undefined && !isValid(value))
             throw new Error(`The option "${option}" must be ${expected}`);
     });
+    checkSearch(config);
     config.domainWhitelist?.forEach(checkExcludedHost);
     tagOptions.forEach((option) =>
         [config[option] ?? []].flat().forEach((item) => {
@@ -100,6 +109,21 @@ export function checkConfig(config: UserConfig) {
     );
     if (config.domainScoreFunction !== undefined)
         checkDomainScoreFunction(config.domainScoreFunction);
+}
+
+/**
+ * One option without the other would turn the search off in silence
+ */
+function checkSearch({ searchEngine, searchTags = [] }: UserConfig) {
+    const hasEngine = typeof searchEngine === 'string';
+    if (hasEngine && searchTags.length === 0)
+        throw new Error(
+            'The option "searchEngine" needs words to search: fill the option "searchTags"',
+        );
+    if (!hasEngine && searchTags.length > 0)
+        throw new Error(
+            'The option "searchTags" needs a search engine: name one in the option "searchEngine", or remove "searchTags"',
+        );
 }
 
 /**

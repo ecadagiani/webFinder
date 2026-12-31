@@ -9,9 +9,5 @@
     },
     "timeBetweenTwoFetch": 0,
     "interestRandRange": { "min": 0, "max": 0 },
-    "interestMinimumScoreToContinue": 0,
-    "interestMinimumScoreToFetchDb": -1000,
-    "searchTags": ["webfinder"],
-    "maxCombinationSearchTags": 1,
-    "offsetMaxSearchEngine": 0
+    "interestMinimumScoreToContinue": 0
 }

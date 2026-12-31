@@ -38,6 +38,7 @@ services:
                     - many.test
                     - odd.test
                     - plugin.test
+                    - search.test
         healthcheck:
             test:
                 - CMD
@@ -67,6 +68,9 @@ services:
         security_opt:
             - no-new-privileges:true
             - seccomp=../../docker/chromium-seccomp.json
+        # An engine added by the user, which only the scenario of the search uses
+        volumes:
+            - ./searchEngines/custom.js:/app/src/searchEngines/custom.js:ro
         configs:
             - source: web_finder
               target: /app/config.json

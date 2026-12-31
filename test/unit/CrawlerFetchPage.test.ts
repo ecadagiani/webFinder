@@ -8,7 +8,6 @@ import {
     selectLinks,
     getRefusedRedirection,
     getRefusedPrivateHosts,
-    isSearchWithoutResult,
     checkSelectorSyntax,
     mergeMatches,
     shouldRestartBrowser,
@@ -338,63 +337,6 @@ describe('checkSelectorSyntax', () => {
                 searchSelectors: [],
             }),
         );
-    });
-});
-
-describe('isSearchWithoutResult', () => {
-    const url = 'https://duckduckgo.com/lite?q=foo';
-
-    it('should accept a search that only links to the search engine', () => {
-        const result = isSearchWithoutResult(url, [
-            {
-                href: 'https://duckduckgo.com/about',
-                domain: 'duckduckgo.com',
-            },
-            {
-                href: 'https://help.duckduckgo.com/',
-                domain: 'help.duckduckgo.com',
-            },
-        ]);
-
-        assert.equal(result, true);
-    });
-
-    it('should refuse a search with a result', () => {
-        const result = isSearchWithoutResult(url, [
-            { href: 'https://a.com/', domain: 'a.com' },
-        ]);
-
-        assert.equal(result, false);
-    });
-
-    it('should refuse a search whose results go through the search engine', () => {
-        const result = isSearchWithoutResult(url, [
-            {
-                href: 'https://duckduckgo.com/l/?uddg=https%3A%2F%2Fa.com%2F',
-                domain: 'duckduckgo.com',
-            },
-        ]);
-
-        assert.equal(result, false);
-    });
-
-    it('should refuse any other page without links', () => {
-        assert.equal(isSearchWithoutResult('https://a.com/', []), false);
-    });
-});
-
-describe('Crawler._fetchPageData', () => {
-    it('should warn when a search has no result', async (t) => {
-        const crawler: TestCrawler = new Crawler({}, 1);
-        crawler.logError = t.mock.fn();
-        // no link, and no matched selector
-        crawler.page = { evaluate: async () => [] };
-
-        await crawler._fetchPageData('https://duckduckgo.com/lite?q=foo');
-
-        assert.deepEqual(crawler.logError.mock.calls[0].arguments, [
-            'no result in the search page: the search engine probably asks for a CAPTCHA - https://duckduckgo.com/lite?q=foo',
-        ]);
     });
 });
 

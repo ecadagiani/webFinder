@@ -5,7 +5,6 @@ import type { TestContext } from 'node:test';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { searchEngineDomain } from '../../src/constants/crawlerconstants.ts';
 import type { Page, UserConfig } from '../../src/types.ts';
 import composeDownArgs from './composeDownArgs.ts';
 import baseConfig from './config.json' with { type: 'json' };
@@ -147,13 +146,8 @@ export class Stack {
         return JSON.parse(stdout);
     }
 
-    /**
-     * Pages stored in MongoDB, without the page of the search engine
-     */
     async getPages() {
-        return this.query<StoredPage[]>(
-            `db.pages.find({ domain: { $ne: '${searchEngineDomain}' } }).toArray()`,
-        );
+        return this.query<StoredPage[]>('db.pages.find({}).toArray()');
     }
 
     async getPage(url: string) {
@@ -173,19 +167,13 @@ export class Stack {
     }
 
     /**
-     * A crawler only tries the search engine once it finds no page left:
-     * - interestMinimumScoreToFetchDb is -1000 in config.json, so every known page comes first;
-     * - the page of the search engine then fails, because its name does not resolve on the
-     *   internal network.
+     * The links of a page are stored before it is marked as fetched: no page left means no link left
      */
     async waitForEndOfCrawl() {
         return this.waitFor('end of the crawl', async () =>
             this.query<boolean>(
-                `db.pages.countDocuments({ fetched: false, error: false }) === 0
-                && db.pages.countDocuments({
-                    domain: '${searchEngineDomain}',
-                    $or: [{ fetched: true }, { error: true }],
-                }) > 0`,
+                `db.pages.countDocuments() > 0
+                && db.pages.countDocuments({ fetched: false, error: false }) === 0`,
             ),
         );
     }

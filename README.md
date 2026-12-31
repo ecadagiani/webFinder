@@ -42,10 +42,10 @@ The next page comes from the first of these sources that gives one:
 1. The URL returned by the `setNewLink` hook of a plugin.
 2. The best link of the page just loaded, if its score is at least `interestMinimumScoreToContinue`.
 3. The best page known to the database, if its score is at least `interestMinimumScoreToFetchDb`.
-4. A DuckDuckGo search, built from `searchTags`. It is on by default, and an empty `searchTags` turns it off. A search done in the last 15 days, or that failed in the last hour, is skipped.
+4. The best result of a [search engine](#search-engine), if its score is at least `interestMinimumScoreToContinue`. The search is off by default.
 5. The best page known to the database, whatever its score.
 
-For the sources 2, 3 and 5, the score of the domain is added to the score of the link. Two crawlers never load the same page at the same time.
+For the sources 2 to 5, the score of the domain is added to the score of the link. Two crawlers never load the same page at the same time.
 
 When a crawler starts, it takes its `start` URL. If this page is already crawled, waiting for a new try, or taken by another crawler, it takes the best page known to the database whatever its score, then uses the list above.
 
@@ -65,7 +65,6 @@ The configuration is a JSON file, mounted at `/app/config.json` in the container
     "searchSelectors": [
         { "tag": "video", "selector": "video, iframe[src*='player']" }
     ],
-    "searchTags": [],
     "mongo": {
         "host": "mongo",
         "port": "27017",
@@ -75,8 +74,6 @@ The configuration is a JSON file, mounted at `/app/config.json` in the container
     }
 }
 ```
-
-The empty `searchTags` turns off the DuckDuckGo search. It is recommended: DuckDuckGo answers a headless Chromium with a CAPTCHA, so a search gives no link.
 
 webFinder stops at start, with a message that names the option, when a value would break the crawl or have no effect: for example an invalid regular expression in a tag, or a duration written as a string. It does not detect a misspelled option.
 
@@ -162,19 +159,39 @@ These options use the scores to choose the next page:
 | --- | --- | --- |
 | `domainScoreFunction` | `"(domain, nbFetch) => nbFetch < 50 ? 0 : Math.floor( (nbFetch-50) * -5 )"` | Source of a JavaScript function that gives the score of a domain. It receives the host name, and the number of pages read in it. During the hour after a failure, the failures since the last page read are added to this number, so that a dead domain loses its priority. By default, a domain loses 5 points per page after the 50th, without limit. |
 | `interestMinimumScoreToContinue` | `0` | Minimum score to follow a link of the page just loaded. `null` for no minimum. |
-| `interestMinimumScoreToFetchDb` | `0` | Minimum score to take a page of the database before a DuckDuckGo search. With `0`, the crawl of a single site starts to search soon after its 50th page, because the score of the domain falls. With `null`, it searches only when no page is left. |
+| `interestMinimumScoreToFetchDb` | `0` | Minimum score to take a page of the database before a search. With `0`, the crawl of a single site starts to search soon after its 50th page, because the score of the domain falls. With `null`, it searches only when no page is left. Without effect when the search is off. |
 | `mongoSampleSize` | `1000` | Number of domains, drawn at random, among which the best page of the database is chosen. |
 
 ### Search engine
 
-The search only helps when DuckDuckGo gives results, which it does not do for a headless Chromium. The log then says `the search engine probably asks for a CAPTCHA`, and webFinder does not try to get around it.
+The search is off by default. To turn it on, name an engine in `searchEngine`, give it its options, and give words in `searchTags`:
+
+```json
+{
+    "searchEngine": "searxng",
+    "searchEngineOptions": { "url": "http://searxng:8080/" },
+    "searchTags": ["open source", "web crawler"]
+}
+```
+
+| Engine | Options | What to know |
+| --- | --- | --- |
+| `searxng` | `url` (required), `language` (`"all"`), `categories` (`"general"`) | Your own instance of [SearXNG](https://docs.searxng.org/), free and without key. Add `json` to `search.formats` in its `settings.yml`: without it, the log says `HTTP status 403`. |
+| `brave` | `apiKey` (required), `country` (`"ALL"`), `language` (`"en"`) | The [API of Brave Search](https://api-dashboard.search.brave.com/). Each page of 20 results is a paid request: see below how to limit them. |
+| `marginalia` | `apiKey` (`"public"`) | The [API of Marginalia](https://about.marginalia-search.com/article/api/), an index of small sites. The shared key `public` often answers `HTTP status 429`, and the free keys are for a non-commercial use. |
+
+A search draws words at random from `searchTags`, and takes the first page of results that was not asked for in the last 15 days, up to `maxSearchPage`. It stops at the first page without result. The crawlers share this state, so the number of requests in 15 days is at most the number of possible combinations of words, multiplied by `maxSearchPage`: 15 combinations for 5 words with the default options, thus 75 requests.
+
+The results are filtered and scored like the links of a page: the title is the text of the link, and the language is the first one of `interestLanguage`. When an engine fails, the error is logged, and no crawler uses it for 10 minutes.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `searchTags` | `["foo", "bar", "crawler"]` | Words to search. The default ones are placeholders: replace them, or give `[]` to turn the search off. |
-| `maxCombinationSearchTags` | `2` | Maximum number of words in one search. The words and their number are drawn at random. |
-| `offsetMaxSearchEngine` | `100` | Maximum position of the first result. It is drawn at random, in steps of 10. |
-| `searchEngineLanguage` | `"uk-en"` | Region of the results: the `kl` parameter of DuckDuckGo. |
+| `searchEngine` | `null` | Name of the engine: one of the table above, or [yours](#search-engines). `null` turns the search off. |
+| `searchEngineOptions` | `{}` | Options of this engine. |
+| `searchTags` | `[]` | Words to search. An item can hold several words. |
+| `maxCombinationSearchTags` | `2` | Maximum number of items of `searchTags` in one search. |
+| `maxSearchPage` | `5` | Maximum number of pages of results for the same words. `brave` has at most 10. |
+| `searchTimeout` | `10000` | Maximum time of a search. |
 
 ### Browser
 
@@ -274,6 +291,39 @@ They extend [`ManagerPlugin`](src/lib/ManagerPlugin.js), and run in the process 
 | `onStartCrawler(id, process)` | A crawler is started or replaced. `id` is its number, from 1, and `process` its Node.js [`ChildProcess`](https://nodejs.org/api/child_process.html). |
 | `onCrawlerUpdate(crawler)` | A crawler starts, or changes page or status. `crawler` holds `id`, `process`, `url` (`null` before the first page), `status` and `lastUpdate`, a timestamp in milliseconds. `status` is `initial`, `initialising`, `initialised`, `running`, `stopping` or `stopped`. |
 
+## Search engines
+
+A search engine is a file whose default export is a class, or `module.exports` in CommonJS. Mount it in `/app/src/searchEngines/`: its name without the extension is the value of `searchEngine`. The engines of webFinder are files of [this folder](src/searchEngines), loaded in the same way.
+
+This one, saved as `wikipedia.js`, searches in Wikipedia:
+
+```javascript
+export default class Wikipedia {
+    constructor({ language = 'en' }) {
+        this.host = `https://${language}.wikipedia.org`;
+    }
+
+    async search({ text, page }, signal) {
+        if (page > 1) return []; // this API gives one page
+        const url = new URL('/w/rest.php/v1/search/page', this.host);
+        url.searchParams.set('q', text);
+        const response = await fetch(url, { signal });
+        if (!response.ok) throw new Error(`HTTP status ${response.status}`);
+        const { pages } = await response.json();
+        return pages.map(({ key, title }) => ({
+            url: `${this.host}/wiki/${encodeURIComponent(key)}`,
+            title,
+        }));
+    }
+}
+```
+
+- The constructor receives `searchEngineOptions`. Throw an error if an option is wrong: webFinder then stops at start, with its message.
+- `search({ text, page }, signal)` returns an array of `{ url, title }`, the best result first. `title` is optional. `page` starts at 1. An empty array means that there is no result left for this text.
+- `signal` is an [`AbortSignal`](https://nodejs.org/api/globals.html#class-abortsignal), to give to `fetch`: it stops a search that lasts more than `searchTimeout`.
+- Throw an error when the engine refuses or cannot answer. Its message is logged and stored: never put a key in it.
+- webFinder checks when it starts that the class has a `search` method, and checks each result. The exact types are in [`SearchEngine`](src/lib/SearchEngine.ts).
+
 ## Stored data
 
 The result of a crawl is the `pages` collection. Filter it with `{ match: true }`, as in the [quick start](#quick-start). webFinder has no other export: to send the matching pages elsewhere, write a plugin with `onPageIsFetched`.
@@ -289,7 +339,7 @@ Fields of `pages`:
 | `language` | `lang` attribute of the page. |
 | `fetched` | `true` once the page is crawled, or skipped. |
 | `fetchDate` | Date when the page was read, `null` if it was not. |
-| `fetchInterest` | Score of the link, without the score of its domain. `0` for `start`, a search, or a URL given by a plugin. |
+| `fetchInterest` | Score of the link, without the score of its domain. `0` for `start`, or a URL given by a plugin. |
 | `claimedAt` | Date when a crawler took the page, `null` once it is done with it. |
 | `error` | `true` if the last try failed. |
 | `errorMessage` | Last error, at most 500 characters. `null` after a success. |
@@ -307,7 +357,7 @@ How to read the state of a page:
 | Failed, waiting for a new try | `fetched: false`, `error: true`, `nbTries` from 1 to 4 |
 | Given up | `fetched: false`, `error: true`, `nbTries: 5` |
 
-A page that answers 404, or any other 4xx status except 429, is read like any other. The searches are stored too, with the domain `duckduckgo.com`.
+A page that answers 404, or any other 4xx status except 429, is read like any other.
 
 To give new tries to the pages given up, for example after a long outage:
 
@@ -327,7 +377,17 @@ Fields of `domains`:
 | `errorDate` | Date of the last failure. |
 | `createdAt`, `updatedAt` | Dates of the first and of the last write of the domain. |
 
-A restart with the same database resumes the crawl with the pages left. To crawl again from the start, empty both collections.
+Fields of `searches`, one document per page of results:
+
+| Field | Content |
+| --- | --- |
+| `engine`, `text`, `page` | Name of the engine, words of the search, and number of the page of results, from 1. Unique together. |
+| `searchedAt` | Date of the search, `null` if it failed. |
+| `nbResults` | Number of results, before the filters. |
+| `errorDate`, `errorMessage` | Last failure of the engine for this search. |
+| `createdAt`, `updatedAt` | Dates of the first and of the last write of the search. |
+
+A restart with the same database resumes the crawl with the pages left. To crawl again from the start, empty these collections.
 
 ## What the log says
 

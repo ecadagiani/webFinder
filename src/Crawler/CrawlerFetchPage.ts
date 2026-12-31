@@ -1,15 +1,11 @@
 import lodash from 'lodash';
 import type { HTTPResponse, Page as BrowserPage } from 'puppeteer-core';
 
-import {
-    maxTries,
-    searchEngineDomain,
-    isSearchUrl,
-} from '../constants/crawlerconstants.ts';
+import { maxTries } from '../constants/crawlerconstants.ts';
 import { calculInterestScore } from './calculInterest.ts';
 import { getFailureOutcome, isTemporaryStatus } from './getFailureOutcome.ts';
 import { getErrorText } from '../lib/getErrorText.ts';
-import { getHostFilter, getHostsPattern } from '../lib/hosts.ts';
+import { getHostFilter } from '../lib/hosts.ts';
 import { wait, getUrlParts, getDomain, normalizeUrl } from '../lib/tools.ts';
 import type {
     ClaimedPage,
@@ -18,6 +14,7 @@ import type {
     Match,
     Page,
     PageData,
+    ScoredLink,
     SearchSelector,
 } from '../types.ts';
 import type { Crawler } from './Crawler.ts';
@@ -211,14 +208,7 @@ async function checkSearchSelectors(
     return result;
 }
 
-async function getPageLanguage(
-    page: BrowserPage,
-    url: string,
-    { interestLanguage }: Pick<Config, 'interestLanguage'>,
-): Promise<string | null> {
-    if (getDomain(url) === searchEngineDomain)
-        return interestLanguage[0] ?? null;
-
+async function getPageLanguage(page: BrowserPage): Promise<string> {
     return await page.evaluate(() => {
         return document.documentElement.lang;
     });
@@ -238,24 +228,6 @@ export function mergeMatches(
         match: matchs.length > 0,
         matchTags: uniq(compact(matchs.flatMap(({ matchTags }) => matchTags))),
     };
-}
-
-/**
- * @param url - the crawled page
- * @param links - its selected links
- */
-export function isSearchWithoutResult(
-    url: string,
-    links: Pick<Link, 'href' | 'domain'>[],
-) {
-    if (!isSearchUrl(url)) return false;
-    const searchEngineHosts = getHostsPattern([searchEngineDomain]);
-    return !links.some(
-        ({ href, domain }) =>
-            !searchEngineHosts.test(domain) ||
-            // a result can go through a redirection of the search engine
-            new URL(href).searchParams.has('uddg'),
-    );
 }
 
 /**
@@ -284,7 +256,7 @@ export async function _fetchPageData(
         this.__runPlugins('match', page, this.config, url),
     ]);
     const match = mergeMatches(selectorsMatch, pluginMatchs);
-    const language = await getPageLanguage(page, url, this.config);
+    const language = await getPageLanguage(page);
     const allLinks = await readLinks(page);
 
     const privateHosts = getRefusedPrivateHosts(allLinks, this.config);
@@ -293,10 +265,6 @@ export async function _fetchPageData(
             `links to private hosts refused (option crawlPrivateHosts): ${privateHosts.slice(0, 5).join(', ')}`,
         );
     const links = selectLinks(allLinks, this.config);
-    if (isSearchWithoutResult(url, links))
-        this.logError(
-            `no result in the search page: the search engine probably asks for a CAPTCHA - ${url}`,
-        );
     return { ...match, language, links };
 }
 
@@ -402,6 +370,40 @@ export async function __skipRefusedRedirection(
     return true;
 }
 
+/**
+ * @param language - of the page that holds the links
+ */
+export function __scoreLinks(
+    this: Crawler,
+    links: Link[],
+    language: string | null | undefined,
+): ScoredLink[] {
+    return links.map((link) => ({
+        ...link,
+        interestScore: calculInterestScore(
+            link.href,
+            link.domain,
+            link.texts,
+            language,
+            this.config,
+        ),
+    }));
+}
+
+export async function __insertLinks(
+    this: Crawler,
+    links: ScoredLink[],
+): Promise<Page[]> {
+    return Promise.all(
+        links.map(({ href, interestScore }) =>
+            this.mongoManager.insertPage({
+                url: href,
+                fetchInterest: interestScore,
+            }),
+        ),
+    );
+}
+
 export async function fetchPage(
     this: Crawler,
     page: ClaimedPage,
@@ -442,16 +444,7 @@ export async function fetchPage(
 
     // calculate links score
     this.logTime('time to calculate links score');
-    const links = pageData.links.map((link) => ({
-        ...link,
-        interestScore: calculInterestScore(
-            link.href,
-            link.domain,
-            link.texts,
-            pageData.language,
-            this.config,
-        ),
-    }));
+    const links = this.__scoreLinks(pageData.links, pageData.language);
     this.logTimeEnd('time to calculate links score');
 
     await this.__runPlugins('onPageIsFetched', { ...page, ...pageData, links });
@@ -459,14 +452,7 @@ export async function fetchPage(
     // save all data
     this.logTime('time to save fetchData in mongo');
     // the links first: once the page is marked as fetched, nothing would find them again
-    const discoveredPages = await Promise.all(
-        links.map((link) =>
-            this.mongoManager.insertPage({
-                url: link.href,
-                fetchInterest: link.interestScore,
-            }),
-        ),
-    );
+    const discoveredPages = await this.__insertLinks(links);
     await this.mongoManager.saveCrawledPage(page, pageData);
 
     this.logTimeEnd('time to save fetchData in mongo');

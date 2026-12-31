@@ -75,10 +75,12 @@
     ],
     "uninterestingTagUrlDefaultImpact": -2,
     "mergeUninterestTagUrl": true,
-    "searchTags": ["foo", "bar", "crawler"],
+    "searchEngine": null,
+    "searchEngineOptions": {},
+    "searchTags": [],
     "maxCombinationSearchTags": 2,
-    "offsetMaxSearchEngine": 100,
-    "searchEngineLanguage": "uk-en",
+    "maxSearchPage": 5,
+    "searchTimeout": 10000,
 
     "mongo": {
         "host": "",

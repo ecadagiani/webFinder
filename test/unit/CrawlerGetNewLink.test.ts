@@ -118,11 +118,12 @@ describe('Crawler.__getNewPage', () => {
         crawler.mongoManager = {
             claimPreviousPage: () => null,
             claimBestPage: t.mock.fn(() => ({ url: 'best page' })),
-            claimSearchPage: () => ({ url: 'search page' }),
         };
+        crawler.__search = t.mock.fn();
 
         const page = await crawler.__getNewPage([]);
 
+        assert.equal(crawler.__search.mock.callCount(), 0);
         assert.deepEqual(page, { url: 'best page' });
         assert.deepEqual(
             crawler.mongoManager.claimBestPage.mock.calls[0].arguments,
@@ -130,20 +131,28 @@ describe('Crawler.__getNewPage', () => {
         );
     });
 
-    it('should search when no page has the minimum score', async () => {
-        const crawler: TestCrawler = new Crawler({}, 1);
-        crawler.mongoManager = {
-            claimPreviousPage: () => null,
-            claimBestPage: () => null,
-            claimSearchPage: () => ({ url: 'search page' }),
-        };
+    it('should take the best result of a search when no page has the minimum score', async (t) => {
+        const crawler: TestCrawler = new Crawler(
+            { interestMinimumScoreToContinue: 3 },
+            1,
+        );
+        const claimPreviousPage = t.mock.fn<() => object | null>(() => ({
+            url: 'result',
+        }));
+        claimPreviousPage.mock.mockImplementationOnce(() => null, 0);
+        crawler.__search = () => [{ url: 'result' }, { url: 'other result' }];
+        crawler.mongoManager = { claimPreviousPage, claimBestPage: () => null };
 
         const page = await crawler.__getNewPage([]);
 
-        assert.deepEqual(page, { url: 'search page' });
+        assert.deepEqual(page, { url: 'result' });
+        assert.deepEqual(claimPreviousPage.mock.calls[1].arguments, [
+            [{ url: 'result' }, { url: 'other result' }],
+            3,
+        ]);
     });
 
-    it('should end with the pages of low score when the search is refused', async (t) => {
+    it('should end with the pages of low score when the search gives nothing', async (t) => {
         const crawler: TestCrawler = new Crawler(
             { interestMinimumScoreToFetchDb: 5 },
             1,
@@ -152,73 +161,13 @@ describe('Crawler.__getNewPage', () => {
             url: 'low score page',
         }));
         claimBestPage.mock.mockImplementationOnce(() => null, 0);
-        crawler.mongoManager = {
-            claimPreviousPage: () => null,
-            claimBestPage,
-            claimSearchPage: () => null,
-        };
+        crawler.__search = () => [];
+        crawler.mongoManager = { claimPreviousPage: () => null, claimBestPage };
 
         const page = await crawler.__getNewPage([]);
 
         assert.deepEqual(page, { url: 'low score page' });
         assert.deepEqual(claimBestPage.mock.calls[1].arguments, []);
-    });
-});
-
-describe('Crawler.__getNewPage without search', () => {
-    it('should not search when searchTags is empty', async (t) => {
-        const crawler: TestCrawler = new Crawler({ searchTags: [] }, 1);
-        const claimBestPage = t.mock.fn<() => object | null>(() => ({
-            url: 'low score page',
-        }));
-        claimBestPage.mock.mockImplementationOnce(() => null, 0);
-        crawler.mongoManager = {
-            claimPreviousPage: () => null,
-            claimBestPage,
-            claimSearchPage: t.mock.fn(() => ({ url: 'search page' })),
-        };
-
-        const page = await crawler.__getNewPage([]);
-
-        assert.deepEqual(page, { url: 'low score page' });
-        assert.equal(crawler.mongoManager.claimSearchPage.mock.callCount(), 0);
-    });
-});
-
-describe('Crawler.__getRandomSearchEngineUrl', () => {
-    it('should search a tag, from a random position', (t) => {
-        t.mock.method(Math, 'random', () => 0.999);
-        const crawler: TestCrawler = new Crawler(
-            {
-                searchTags: ['crawler'],
-                maxCombinationSearchTags: 1,
-                offsetMaxSearchEngine: 30,
-                searchEngineLanguage: 'fr-fr',
-            },
-            1,
-        );
-
-        assert.equal(
-            crawler.__getRandomSearchEngineUrl(),
-            'https://duckduckgo.com/lite?q=crawler&s=30&dc=30&kl=fr-fr',
-        );
-    });
-
-    it('should encode a tag', () => {
-        const crawler: TestCrawler = new Crawler(
-            {
-                searchTags: ['R&D c#+'],
-                maxCombinationSearchTags: 1,
-                offsetMaxSearchEngine: 0,
-                searchEngineLanguage: 'fr-fr',
-            },
-            1,
-        );
-
-        assert.equal(
-            crawler.__getRandomSearchEngineUrl(),
-            'https://duckduckgo.com/lite?q=R%26D%20c%23%2B&s=0&dc=0&kl=fr-fr',
-        );
     });
 });
 

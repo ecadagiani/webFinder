@@ -66,12 +66,32 @@ function sendSlowPage(response: ServerResponse) {
     setTimeout(() => send(response, page), 1200);
 }
 
+/**
+ * An instance of SearXNG: one result on the first page, none on the next ones
+ */
+function sendSearchTest(url: URL, response: ServerResponse) {
+    if (url.pathname === '/') {
+        send(response, getPage('Page without link'));
+        return;
+    }
+    const results = [{ url: 'http://beta.test/about.html', title: 'About' }];
+    send(
+        response,
+        JSON.stringify({
+            results: url.searchParams.get('pageno') === '1' ? results : [],
+            unresponsive_engines: [],
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+    );
+}
+
 const generatedSites: Record<
     string,
     (url: URL, response: ServerResponse) => void
 > = {
     'many.test': sendManyTest,
     'hang.test': sendHangTest,
+    'search.test': sendSearchTest,
 };
 
 const generatedPages: Record<string, (response: ServerResponse) => void> = {

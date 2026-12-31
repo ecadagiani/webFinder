@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import type { Collection } from 'mongoose';
 
 import { MongoManager } from '../../src/mongo/MongoManager.ts';
-import type { Domain, Page } from '../../src/types.ts';
+import type { Domain, Page, Search } from '../../src/types.ts';
 import { fake } from '../fake.ts';
 
 const config = {
@@ -38,6 +38,7 @@ describe('MongoManager', () => {
     let otherManager: MongoManager;
     let pages: Collection<Page>;
     let domains: Collection<Domain>;
+    let searches: Collection<Search>;
 
     before(async () => {
         manager = new MongoManager(config, 'Test 1');
@@ -46,11 +47,13 @@ describe('MongoManager', () => {
         await otherManager.init();
         pages = manager.__connection.collection<Page>('pages');
         domains = manager.__connection.collection<Domain>('domains');
+        searches = manager.__connection.collection<Search>('searches');
     });
 
     beforeEach(async () => {
         await pages.deleteMany({});
         await domains.deleteMany({});
+        await searches.deleteMany({});
     });
 
     after(async () => {
@@ -828,18 +831,6 @@ describe('MongoManager', () => {
             assert.equal((await manager.getPage(url))!.retryDate, null);
         });
 
-        it('should give up any page of the search engine that is not a search', async () => {
-            const helpUrl = 'https://duckduckgo.com/about';
-            await manager.insertPage({ url: helpUrl });
-
-            const retryDate = await manager.saveFailedPage(
-                { url: helpUrl, nbTries: 5 },
-                'refused',
-            );
-
-            assert.equal(retryDate, null);
-        });
-
         it('should give no next try to a page that fails at its last one', async () => {
             await manager.insertPage({ url });
             await pages.updateOne({ url }, { $set: { nbTries: 4 } });
@@ -980,109 +971,102 @@ describe('MongoManager', () => {
         });
     });
 
-    describe('claimSearchPage', () => {
-        const url = 'https://duckduckgo.com/lite?q=foo';
+    describe('claimSearch', () => {
+        const search = { engine: 'brave', text: 'web crawler' };
 
-        it('should claim a search that was never crawled', async () => {
-            const page = await manager.claimSearchPage(url);
+        it('should give the pages of results one after the other, to all the crawlers', async () => {
+            const claimed = [
+                await manager.claimSearch(search, 2),
+                await otherManager.claimSearch(search, 2),
+                await manager.claimSearch(search, 2),
+            ];
 
-            assert.equal(page!.url, url);
+            assert.deepEqual(claimed, [
+                { ...search, page: 1 },
+                { ...search, page: 2 },
+                null,
+            ]);
         });
 
-        it('should claim a search fetched 16 days ago', async () => {
-            await manager.insertPage({ url });
-            await pages.updateOne(
-                { url },
-                { $set: { fetched: true, updatedAt: ago(16 * DAY) } },
+        it('should give a page of results to only one of the crawlers that ask for it together', async () => {
+            const claimed = await Promise.all([
+                manager.claimSearch(search, 1),
+                otherManager.claimSearch(search, 1),
+            ]);
+
+            assert.equal(claimed.filter((result) => result !== null).length, 1);
+        });
+
+        it('should stop after a page without result', async () => {
+            const claimed = await manager.claimSearch(search, 5);
+            await manager.saveSearch(claimed!, 0);
+
+            assert.equal(await manager.claimSearch(search, 5), null);
+        });
+
+        it('should go on after a page with results', async () => {
+            const claimed = await manager.claimSearch(search, 5);
+            await manager.saveSearch(claimed!, 20);
+
+            assert.deepEqual(await manager.claimSearch(search, 5), {
+                ...search,
+                page: 2,
+            });
+        });
+
+        it('should do again a search of 16 days ago', async () => {
+            await manager.claimSearch(search, 1);
+            await searches.updateOne(search, {
+                $set: { searchedAt: ago(16 * DAY) },
+            });
+
+            assert.deepEqual(await manager.claimSearch(search, 1), {
+                ...search,
+                page: 1,
+            });
+        });
+
+        it('should refuse a search of 14 days ago', async () => {
+            await manager.claimSearch(search, 1);
+            await searches.updateOne(search, {
+                $set: { searchedAt: ago(14 * DAY) },
+            });
+
+            assert.equal(await manager.claimSearch(search, 1), null);
+        });
+
+        it('should refuse every search of an engine that has just failed', async () => {
+            const claimed = await manager.claimSearch(search, 1);
+            await manager.saveFailedSearch(claimed!, 'HTTP status 429');
+
+            const otherText = await otherManager.claimSearch(
+                { engine: 'brave', text: 'other words' },
+                1,
+            );
+            const otherEngine = await otherManager.claimSearch(
+                { engine: 'searxng', text: 'web crawler' },
+                1,
             );
 
-            const page = await manager.claimSearchPage(url);
-
-            assert.equal(page!.url, url);
+            assert.equal(otherText, null);
+            assert.deepEqual(otherEngine, {
+                engine: 'searxng',
+                text: 'web crawler',
+                page: 1,
+            });
         });
 
-        it('should refuse a search fetched 14 days ago', async () => {
-            await manager.insertPage({ url });
-            await pages.updateOne(
-                { url },
-                { $set: { fetched: true, updatedAt: ago(14 * DAY) } },
-            );
+        it('should do again a search that failed 11 minutes ago', async () => {
+            const claimed = await manager.claimSearch(search, 1);
+            await manager.saveFailedSearch(claimed!, 'HTTP status 429');
+            await searches.updateOne(search, {
+                $set: { errorDate: ago(11 * MINUTE) },
+            });
 
-            assert.equal(await manager.claimSearchPage(url), null);
-        });
-
-        it('should refuse a search that has just failed', async () => {
-            const page = await manager.claimSearchPage(url);
-            await manager.saveFailedPage(page!, 'refused');
-
-            assert.equal(await manager.claimSearchPage(url), null);
-        });
-
-        it('should keep a next try for a search that stops its crawler after several failures', async () => {
-            await manager.insertPage({ url });
-            await pages.updateOne(
-                { url },
-                { $set: { nbTries: 7, retryDate: ago(MINUTE) } },
-            );
-
-            await manager.claimSearchPage(url);
-
-            const { retryDate } = (await manager.getPage(url))!;
-            assert.ok(retryDate! > later(59 * MINUTE));
-            assert.ok(retryDate! <= later(60 * MINUTE));
-        });
-
-        it('should claim a failed search again, even after 5 tries', async () => {
-            await manager.insertPage({ url });
-            await pages.updateOne({ url }, { $set: { nbTries: 7 } });
-            await manager.saveFailedPage({ url, nbTries: 7 }, 'refused');
-            // null, and so not changed, if the page were given up
-            await pages.updateOne(
-                { url, retryDate: { $ne: null } },
-                { $set: { retryDate: ago(MINUTE) } },
-            );
-
-            const page = await manager.claimSearchPage(url);
-
-            assert.equal(page!.url, url);
-        });
-
-        it('should wait one hour after each failure of a search', async () => {
-            const retryDate = await manager.saveFailedPage(
-                { url, nbTries: 4 },
-                'refused',
-            );
-
-            assert.ok(retryDate! > later(59 * MINUTE));
-            assert.ok(retryDate! <= later(60 * MINUTE));
-        });
-
-        it('should give no next try to a search that stops its crawler 5 times', async () => {
-            await manager.insertPage({ url });
-            await pages.updateOne({ url }, { $set: { nbTries: 4 } });
-
-            await manager.claimSearchPage(url);
-
-            assert.equal((await manager.getPage(url))!.retryDate, null);
-        });
-
-        it('should refuse a search that stopped its crawler 5 times', async () => {
-            await manager.insertPage({ url });
-            await pages.updateOne({ url }, { $set: { nbTries: 5 } });
-
-            assert.equal(await manager.claimSearchPage(url), null);
-        });
-
-        it('should refuse an old search that was crawled again just now', async () => {
-            await manager.insertPage({ url });
-            await pages.updateOne(
-                { url },
-                { $set: { fetched: true, updatedAt: ago(16 * DAY) } },
-            );
-            const page = await manager.claimSearchPage(url);
-            await manager.saveCrawledPage(page!, {});
-
-            assert.equal(await manager.claimSearchPage(url), null);
+            assert.deepEqual(await manager.claimSearch(search, 1), {
+                ...search,
+                page: 1,
+            });
         });
     });
 });

@@ -5,6 +5,7 @@ import { defaultConfig } from '../constants/defaultConfig.ts';
 import {
     crawlerStatusType,
     crawlerPluginsFolderPath,
+    searchEnginesFolderPath,
 } from '../constants/crawlerconstants.ts';
 import type { CrawlerStatus } from '../constants/crawlerconstants.ts';
 
@@ -14,6 +15,8 @@ import type { HookParameters } from '../lib/toolsPlugins.ts';
 import type { CrawlerPlugin } from '../lib/CrawlerPlugin.ts';
 import type { CrawlerUpdateMessage } from '../lib/getCrawlerUpdate.ts';
 import { getLaunchOptions } from '../lib/getLaunchOptions.ts';
+import { loadSearchEngine } from '../lib/loadSearchEngine.ts';
+import type { SearchEngine } from '../lib/SearchEngine.ts';
 import { wait, withTimeout, getStartUrl } from '../lib/tools.ts';
 import { initConfig } from '../lib/initConfig.ts';
 import type { ClaimedPage, Config, UserConfig } from '../types.ts';
@@ -33,14 +36,13 @@ import {
     checkSelectorSyntax,
     __navigate,
     __skipRefusedRedirection,
+    __scoreLinks,
+    __insertLinks,
     _fetchPageData,
     fetchPage,
 } from './CrawlerFetchPage.ts';
-import {
-    __getRandomSearchEngineUrl,
-    __tryToGetNewPage,
-    __getNewPage,
-} from './CrawlerGetNewLink.ts';
+import { __tryToGetNewPage, __getNewPage } from './CrawlerGetNewLink.ts';
+import { __search } from './CrawlerSearch.ts';
 
 const CLOSE_TIMEOUT = 1000;
 
@@ -62,6 +64,8 @@ export class Crawler {
     page: BrowserPage | null = null;
     // set by init
     mongoManager!: MongoManager;
+    /** null when the search is off */
+    searchEngine: SearchEngine | null = null;
     __status: CrawlerStatus = crawlerStatusType.initial;
     __url = '';
     __plugins: Partial<CrawlerPlugin>[] = [];
@@ -83,8 +87,9 @@ export class Crawler {
         __skipRefusedRedirection.bind(this);
     fetchPage: Bound<typeof fetchPage> = fetchPage.bind(this);
     _fetchPageData: Bound<typeof _fetchPageData> = _fetchPageData.bind(this);
-    __getRandomSearchEngineUrl: Bound<typeof __getRandomSearchEngineUrl> =
-        __getRandomSearchEngineUrl.bind(this);
+    __scoreLinks: Bound<typeof __scoreLinks> = __scoreLinks.bind(this);
+    __insertLinks: Bound<typeof __insertLinks> = __insertLinks.bind(this);
+    __search: Bound<typeof __search> = __search.bind(this);
     __getNewPage: Bound<typeof __getNewPage> = __getNewPage.bind(this);
     __tryToGetNewPage: Bound<typeof __tryToGetNewPage> =
         __tryToGetNewPage.bind(this);
@@ -111,6 +116,10 @@ export class Crawler {
         await this.initPage();
         // before any claim: each page would fail
         await checkSelectorSyntax(this.page!, this.config);
+        this.searchEngine = await loadSearchEngine(
+            searchEnginesFolderPath,
+            this.config,
+        );
 
         this.mongoManager = new MongoManager(this.config, `Crawler ${this.id}`);
         await this.mongoManager.init();

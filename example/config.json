@@ -15,6 +15,5 @@
         "max": 10
     },
     "browserLanguage": "en-US",
-    "interestTag": ["react", "dev"],
-    "searchTags": []
+    "interestTag": ["react", "dev"]
 }
