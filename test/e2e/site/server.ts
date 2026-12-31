@@ -167,6 +167,7 @@ http.createServer(({ url: requestPath, headers }, response) => {
             time: Date.now(),
             url: url.href,
             language: headers['accept-language'],
+            userAgent: headers['user-agent'],
             cookie: headers.cookie,
         }),
     );

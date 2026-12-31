@@ -15,11 +15,73 @@ describe('getLaunchOptions', () => {
             {},
         );
 
-        assert.deepEqual(args, [
-            '--lang=fr-FR',
-            '--accept-lang=fr-FR',
-            '--no-sandbox',
-        ]);
+        assert.ok(args!.includes('--lang=fr-FR'));
+        assert.ok(args!.includes('--accept-lang=fr-FR,fr'));
+        assert.equal(args!.at(-1), '--no-sandbox');
+    });
+
+    it('should accept the languages of the user as they are, without region or in a list', () => {
+        for (const browserLanguage of ['fr', 'fr-FR,en']) {
+            const { args } = getLaunchOptions(
+                { ...defaultConfig, browserLanguage },
+                {},
+            );
+
+            assert.ok(args!.includes(`--accept-lang=${browserLanguage}`));
+        }
+    });
+
+    it('should not tell the sites that the browser is automated', () => {
+        const { args } = getLaunchOptions(defaultConfig, {});
+
+        assert.ok(
+            args!.includes('--disable-blink-features=AutomationControlled'),
+        );
+    });
+
+    it('should give the pages the size of the window', () => {
+        const { args, defaultViewport } = getLaunchOptions(defaultConfig, {});
+
+        assert.equal(defaultViewport, null);
+        assert.ok(args!.includes('--window-size=1920,1080'));
+        assert.ok(args!.includes('--screen-info={1920x1080}'));
+    });
+
+    it('should prefer the size of page of the user', () => {
+        const { defaultViewport } = getLaunchOptions(
+            {
+                ...defaultConfig,
+                browserOptions: {
+                    defaultViewport: { width: 400, height: 800 },
+                },
+            },
+            {},
+        );
+
+        assert.deepEqual(defaultViewport, { width: 400, height: 800 });
+    });
+
+    it('should replace the user agent only when another one is given', () => {
+        const hasUserAgent = (userAgent: string | null) =>
+            getLaunchOptions(defaultConfig, {}, userAgent).args!.some((arg) =>
+                arg.startsWith('--user-agent='),
+            );
+
+        assert.equal(hasUserAgent(null), false);
+        assert.equal(hasUserAgent('Chrome/156.0.0.0'), true);
+    });
+
+    it('should put the user agent of the user last, as Chromium keeps the last one', () => {
+        const { args } = getLaunchOptions(
+            {
+                ...defaultConfig,
+                browserOptions: { args: ['--user-agent=MyBot/1.0'] },
+            },
+            {},
+            'Chrome/156.0.0.0',
+        );
+
+        assert.equal(args!.at(-1), '--user-agent=MyBot/1.0');
     });
 
     it('should use a pipe', () => {

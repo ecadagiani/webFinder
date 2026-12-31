@@ -27,6 +27,7 @@ export interface SiteRequest {
     time: number;
     url: string;
     language: string;
+    userAgent: string;
     cookie?: string;
 }
 
