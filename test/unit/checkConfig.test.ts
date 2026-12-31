@@ -72,8 +72,38 @@ describe('checkConfig', () => {
     it('should reject a searchTags of null', () => {
         assert.throws(() => checkConfig({ searchTags: null }), {
             message:
-                'The option "searchTags" must be an array of strings, empty to turn the search off',
+                'The option "searchTags" must be an array of strings that are not empty',
         });
+    });
+
+    it('should accept a search engine with words to search', () => {
+        assert.doesNotThrow(() =>
+            checkConfig({ searchEngine: 'brave', searchTags: ['crawler'] }),
+        );
+    });
+
+    it('should reject words to search without a search engine', () => {
+        assert.throws(() => checkConfig({ searchTags: ['crawler'] }), {
+            message:
+                'The option "searchTags" needs a search engine: name one in the option "searchEngine", or remove "searchTags"',
+        });
+    });
+
+    it('should reject a search engine without words to search', () => {
+        assert.throws(() => checkConfig({ searchEngine: 'brave' }), {
+            message:
+                'The option "searchEngine" needs words to search: fill the option "searchTags"',
+        });
+    });
+
+    it('should reject an empty word to search', () => {
+        assert.throws(
+            () => checkConfig({ searchEngine: 'brave', searchTags: [' '] }),
+            {
+                message:
+                    'The option "searchTags" must be an array of strings that are not empty',
+            },
+        );
     });
 
     it('should reject a searchSelectors of null', () => {

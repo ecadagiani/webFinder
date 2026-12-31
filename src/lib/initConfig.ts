@@ -1,5 +1,4 @@
 import lodash from 'lodash';
-import { searchEngineDomain } from '../constants/crawlerconstants.ts';
 import type {
     Config,
     DefaultConfig,
@@ -63,10 +62,6 @@ export function initConfig(
         return uniqBy(tags, 'tag');
     }
 
-    const getDomainScore = compileDomainScoreFunction(
-        options.domainScoreFunction,
-    );
-
     return {
         ...options,
         mongo: { ...defaultConfig.mongo, ...userConfig.mongo },
@@ -81,8 +76,9 @@ export function initConfig(
                       ...defaultConfig.interestRandRange,
                       ...userConfig.interestRandRange,
                   },
-        domainScoreFunction: (domain, nbFetch) =>
-            domain === searchEngineDomain ? 0 : getDomainScore(domain, nbFetch),
+        domainScoreFunction: compileDomainScoreFunction(
+            options.domainScoreFunction,
+        ),
         authorizedLinksExtensions: mergeArrays(
             'authorizedLinksExtensions',
             options.mergeAuthorizedLinksExtensions,

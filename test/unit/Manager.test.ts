@@ -235,3 +235,14 @@ describe('Manager', () => {
         assert.deepEqual(stopCrawler.mock.calls[0].arguments, [1]);
     });
 });
+
+describe('Manager.init', () => {
+    it('should refuse to start with an unknown search engine', async (t) => {
+        const manager = new Manager({ searchEngine: 'unknown' });
+        t.mock.method(manager, 'log', () => {});
+
+        await assert.rejects(manager.init(), {
+            message: /^The option "searchEngine" names "unknown"/,
+        });
+    });
+});
