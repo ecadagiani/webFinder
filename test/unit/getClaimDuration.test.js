@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { getClaimDuration } = require('../../src/mongo/getClaimDuration');
+const { getClaimDuration } = require('../../src/mongo/getClaimDuration.ts');
 
 describe('getClaimDuration', () => {
     it('should last until the manager has stopped the crawler', () => {

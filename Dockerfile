@@ -38,7 +38,7 @@ ENV NODE_ENV=production
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY src ./src
 USER node
-CMD ["with-display", "node", "src/app.js"]
+CMD ["with-display", "node", "src/app.ts"]
 
 
 FROM base AS headless
@@ -46,4 +46,4 @@ ENV NODE_ENV=production
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY src ./src
 USER node
-CMD ["node", "src/app.js"]
+CMD ["node", "src/app.ts"]

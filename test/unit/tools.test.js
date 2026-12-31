@@ -9,7 +9,7 @@ const {
     normalizeUrl,
     getStartUrl,
     getExecutablePath,
-} = require('../../src/lib/tools');
+} = require('../../src/lib/tools.ts');
 
 describe('wait', () => {
     it('should resolve once the delay is over', async (t) => {

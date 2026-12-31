@@ -9,14 +9,16 @@
     "type": "git",
     "url": "https://github.com/ecadagiani/webFinder"
   },
-  "main": "src/app.js",
+  "type": "module",
+  "main": "src/app.ts",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.12"
   },
   "scripts": {
-    "start": "node src/app.js",
-    "start:dev": "node --watch-path=./src src/app.js",
+    "start": "node src/app.ts",
+    "start:dev": "node --watch-path=./src src/app.ts",
     "lint": "eslint .",
+    "typecheck": "tsc",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test \"test/unit/**/*.test.js\"",
@@ -33,8 +35,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@types/lodash": "^4.17.28",
+    "@types/node": "^24.19.5",
     "eslint": "^9.39.5",
+    "espree": "^10.4.0",
     "globals": "^17.15.1",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
   }
 }

@@ -2,7 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-const { loadConfig, checkStart } = require('../../src/lib/loadConfig');
+const { loadConfig, checkStart } = require('../../src/lib/loadConfig.ts');
 
 describe('loadConfig', () => {
     it('should say which file to create when it is missing', () => {

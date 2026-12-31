@@ -1,0 +1,179 @@
+import type { LaunchOptions } from 'puppeteer-core';
+import type { Types } from 'mongoose';
+
+/** A tag to look for, and what it adds to the score */
+export interface Tag {
+    tag: string;
+    impact: number;
+}
+
+export interface SearchSelector {
+    tag: string;
+    selector: string;
+}
+
+export interface MongoConfig {
+    host: string;
+    port: string | number;
+    database: string;
+    username: string;
+    password: string;
+    maxConnectionTry: number;
+    timeBetweenEachConnectionTry: number;
+}
+
+export interface RandRange {
+    min: number;
+    max: number;
+}
+
+export type DomainScoreFunction = (domain: string, nbFetch: number) => number;
+
+/** The options whose value is the same in the files and in the code */
+interface PlainOptions {
+    debug: boolean;
+    showPluginTimeoutError: boolean;
+    throwError: boolean;
+    loop: boolean;
+    start: string | string[];
+    searchSelectors: SearchSelector[];
+    browserLanguage: string;
+    pluginTimeout: number;
+    timeBetweenTwoFetch: number;
+    waitForPageLoadTimeout: number;
+    timeoutForBodyAppear: number;
+    waitForBodyAppear: boolean;
+    maxErrorFetchPage: number;
+    maxErrorGetNewLink: number;
+    maxUrlLength: number;
+    crawlInvisibleLink: boolean;
+    crawlPrivateHosts: boolean;
+    interestMinimumScoreToContinue: number | null;
+    interestMinimumScoreToFetchDb: number | null;
+    mergeAuthorizedLinksExtensions: boolean;
+    authorizedLinksExtensions: string[];
+    mergeAuthorizedURIScheme: boolean;
+    authorizedURIScheme: string[];
+    interestLanguage: string[];
+    interestLanguageImpact: number;
+    uninterestLanguageImpact: number;
+    domainWhitelist: string[];
+    mergeDomainWhitelist: boolean;
+    interestTagDefaultImpact: number;
+    mergeInterestTag: boolean;
+    uninterestingTagDefaultImpact: number;
+    mergeUninterestTag: boolean;
+    interestTagUrlDefaultImpact: number;
+    mergeInterestTagUrl: boolean;
+    uninterestingTagUrlDefaultImpact: number;
+    mergeUninterestTagUrl: boolean;
+    searchTags: string[];
+    maxCombinationSearchTags: number;
+    offsetMaxSearchEngine: number;
+    searchEngineLanguage: string;
+    mongoSampleSize: number;
+    loopMaxTimeout: number;
+    nbCrawler: number;
+    crawlerProcessExitWait: number;
+}
+
+export type TagOption =
+    | 'interestTag'
+    | 'uninterestingTag'
+    | 'interestTagUrl'
+    | 'uninterestingTagUrl';
+
+type TagItem = string | { tag: string; impact?: number };
+
+/** Content of defaultConfig.json */
+export interface DefaultConfig
+    extends PlainOptions, Record<TagOption, TagItem[]> {
+    browserOptions: LaunchOptions;
+    interestRandRange: RandRange;
+    domainScoreFunction: string;
+    mongo: MongoConfig;
+}
+
+/** Content of config.json, once checked by checkConfig */
+export interface UserConfig extends Partial<
+    Omit<DefaultConfig, 'browserOptions' | 'interestRandRange' | 'mongo'>
+> {
+    browserOptions?: LaunchOptions & { ignoreHTTPSErrors?: boolean };
+    interestRandRange?: Partial<RandRange> | null;
+    mongo?: Partial<MongoConfig>;
+}
+
+/** The configuration used by the application: see initConfig */
+export interface Config extends PlainOptions, Record<TagOption, Tag[]> {
+    browserOptions: LaunchOptions;
+    interestRandRange: RandRange | null;
+    domainScoreFunction: DomainScoreFunction;
+    mongo: MongoConfig;
+}
+
+/** A page of the database */
+export interface Page {
+    _id: Types.ObjectId;
+    url: string;
+    domain: string;
+    fetched: boolean;
+    fetchDate?: Date | null;
+    fetchInterest: number;
+    claimedAt?: Date | null;
+    nbTries: number;
+    retryDate?: Date | null;
+    match: boolean;
+    matchTags: string[];
+    language: string | null;
+    error: boolean;
+    errorMessage?: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+/** A page that a crawler has reserved */
+export interface ClaimedPage extends Page {
+    /** score of the selection: the interest of the page plus the score of its domain */
+    score?: number;
+}
+
+/** A domain of the database */
+export interface Domain {
+    _id: Types.ObjectId;
+    domain: string;
+    score: number;
+    nbFetch: number;
+    nbError: number;
+    errorScore: number;
+    errorDate?: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+/** Result of the match hook of a plugin, or of the selectors */
+export interface Match {
+    match: boolean;
+    matchTags: string[];
+}
+
+/** A link that can be crawled */
+export interface Link {
+    href: string;
+    domain: string;
+    /** distinct texts of the links to this url in the page */
+    texts: string[];
+}
+
+export interface ScoredLink extends Link {
+    interestScore: number;
+}
+
+/** What was found in a page */
+export interface PageData extends Match {
+    language: string | null;
+    links: Link[];
+}
+
+/** Parameter of the onPageIsFetched hook: the page as it was stored before, with what was found in it */
+export type FetchedPage = Omit<Page, keyof PageData> &
+    Omit<PageData, 'links'> & { links: ScoredLink[] };

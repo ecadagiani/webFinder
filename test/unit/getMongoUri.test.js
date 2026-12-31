@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { getMongoUri } = require('../../src/mongo/getMongoUri');
+const { getMongoUri } = require('../../src/mongo/getMongoUri.ts');
 
 describe('getMongoUri', () => {
     it('should encode the user name and the password', () => {

@@ -1,8 +1,8 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const defaultConfig = require('../../src/constants/defaultConfig');
-const { checkConfig } = require('../../src/lib/checkConfig');
+const { defaultConfig } = require('../../src/constants/defaultConfig.ts');
+const { checkConfig } = require('../../src/lib/checkConfig.ts');
 
 describe('checkConfig', () => {
     it('should accept the default configuration', () => {

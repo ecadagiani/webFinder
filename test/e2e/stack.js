@@ -4,7 +4,9 @@ const { before, after, afterEach } = require('node:test');
 const path = require('node:path');
 const { promisify } = require('node:util');
 
-const { searchEngineDomain } = require('../../src/constants/crawlerconstants');
+const {
+    searchEngineDomain,
+} = require('../../src/constants/crawlerconstants.ts');
 const composeDownArgs = require('./composeDownArgs');
 const baseConfig = require('./config.json');
 
@@ -187,7 +189,7 @@ class Stack {
     async getCrawlerPid(id) {
         const processes = await this.getProcesses();
         return processes.find(({ command }) =>
-            command.trim().endsWith(`startCrawler.js ${id}`),
+            command.trim().endsWith(`startCrawler.ts ${id}`),
         )?.pid;
     }
 

@@ -4,8 +4,8 @@ const childProcess = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const Manager = require('../../src/Manager');
-const MongoManager = require('../../src/mongo/MongoManager');
+const { Manager } = require('../../src/Manager.ts');
+const { MongoManager } = require('../../src/mongo/MongoManager.ts');
 
 describe('Manager', () => {
     it('should restart a crawler once when its process emits exit and error', async (t) => {

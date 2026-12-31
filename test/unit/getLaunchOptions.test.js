@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { getLaunchOptions } = require('../../src/lib/getLaunchOptions');
+const { getLaunchOptions } = require('../../src/lib/getLaunchOptions.ts');
 
 describe('getLaunchOptions', () => {
     it('should keep the browser language when the user gives args', () => {

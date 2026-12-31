@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { runOwnerPlugins } = require('../../src/lib/toolsPlugins');
+const { runOwnerPlugins } = require('../../src/lib/toolsPlugins.ts');
 
 const buildOwner = (fields) => ({
     config: { pluginTimeout: 1000, showPluginTimeoutError: true },

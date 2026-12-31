@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const Crawler = require('../../src/Crawler/Crawler');
+const { Crawler } = require('../../src/Crawler/Crawler.ts');
 
 describe('Crawler.__getNewPage', () => {
     it('should first take the url of a plugin', async (t) => {

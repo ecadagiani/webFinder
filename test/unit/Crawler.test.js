@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const Crawler = require('../../src/Crawler/Crawler');
+const { Crawler } = require('../../src/Crawler/Crawler.ts');
 
 describe('Crawler.__informManager', () => {
     it('should send the status and the url to the manager', (t) => {
@@ -95,7 +95,7 @@ describe('Crawler.init', () => {
             /holds an invalid CSS selector: "div\["/,
         );
 
-        assert.equal(crawler.mongoManager, null);
+        assert.equal(crawler.mongoManager, undefined);
     });
 });
 

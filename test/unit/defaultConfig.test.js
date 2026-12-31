@@ -2,8 +2,8 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const defaultConfig = require('../../src/constants/defaultConfig.json');
-const { initConfig } = require('../../src/lib/initConfig');
-const { calculInterestScore } = require('../../src/Crawler/calculInterest');
+const { initConfig } = require('../../src/lib/initConfig.ts');
+const { calculInterestScore } = require('../../src/Crawler/calculInterest.ts');
 
 describe('defaultConfig', () => {
     it('should give a neutral link the minimum score to be crawled', (t) => {

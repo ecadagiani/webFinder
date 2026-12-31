@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { getCrawlerUpdate } = require('../../src/lib/getCrawlerUpdate');
+const { getCrawlerUpdate } = require('../../src/lib/getCrawlerUpdate.ts');
 
 describe('getCrawlerUpdate', () => {
     it('should return the update of a crawlerUpdate message', () => {

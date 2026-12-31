@@ -9,5 +9,8 @@
 **/.DS_Store
 **/dev.*
 # Mount points of compose.dev.yml
-src/plugins/PluginTest.js
-src/managerPlugins/PluginManagerTest.js
+src/plugins/PluginTest.mts
+src/managerPlugins/PluginManagerTest.mts
+# Without any package.json in the image, Node.js accepts a plugin as a CommonJS or an ES module
+src/plugins/package.json
+src/managerPlugins/package.json
