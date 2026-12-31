@@ -13,6 +13,7 @@
     },
     "pluginTimeout": 3000,
     "timeBetweenTwoFetch": 1000,
+    "timeBetweenTwoFetchPerDomain": 1000,
     "waitForPageLoadTimeout": 30000,
     "timeoutForBodyAppear": 5000,
     "waitForBodyAppear": true,

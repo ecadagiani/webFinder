@@ -55,6 +55,7 @@ const rules: Partial<Record<keyof UserConfig, Rule>> = {
         isMinimumScore,
     ],
     timeBetweenTwoFetch: duration,
+    timeBetweenTwoFetchPerDomain: duration,
     crawlerProcessExitWait: duration,
     loopMaxTimeout: timeLimit,
     waitForPageLoadTimeout: timeLimit,
