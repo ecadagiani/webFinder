@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const Crawler = require('../../src/Crawler/Crawler');
+const { Crawler } = require('../../src/Crawler/Crawler.ts');
 const {
     selectLinks,
     getRefusedRedirection,
@@ -10,7 +10,7 @@ const {
     checkSelectorSyntax,
     mergeMatches,
     shouldRestartBrowser,
-} = require('../../src/Crawler/CrawlerFetchPage');
+} = require('../../src/Crawler/CrawlerFetchPage.ts');
 
 describe('mergeMatches', () => {
     it('should merge the tags of the selectors and of the plugins', () => {

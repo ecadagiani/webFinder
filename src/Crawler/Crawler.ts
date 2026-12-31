@@ -1,0 +1,314 @@
+import puppeteer from 'puppeteer-core';
+import type { Browser, Page as BrowserPage } from 'puppeteer-core';
+
+import { defaultConfig } from '../constants/defaultConfig.ts';
+import {
+    crawlerStatusType,
+    crawlerPluginsFolderPath,
+} from '../constants/crawlerconstants.ts';
+import type { CrawlerStatus } from '../constants/crawlerconstants.ts';
+
+import { MongoManager } from '../mongo/MongoManager.ts';
+import { loadPlugins, runOwnerPlugins } from '../lib/toolsPlugins.ts';
+import type { HookParameters } from '../lib/toolsPlugins.ts';
+import type { CrawlerPlugin } from '../lib/CrawlerPlugin.ts';
+import type { CrawlerUpdateMessage } from '../lib/getCrawlerUpdate.ts';
+import { getLaunchOptions } from '../lib/getLaunchOptions.ts';
+import { wait, withTimeout, getStartUrl } from '../lib/tools.ts';
+import { initConfig } from '../lib/initConfig.ts';
+import type { ClaimedPage, Config, UserConfig } from '../types.ts';
+import { closeDialog } from './closeDialog.ts';
+
+import {
+    error,
+    logError,
+    logDebug,
+    log,
+    logTime,
+    logTimeEnd,
+} from './CrawlerLog.ts';
+import {
+    __tryToFetchPage,
+    __recoverBrowser,
+    checkSelectorSyntax,
+    __navigate,
+    __skipRefusedRedirection,
+    _fetchPageData,
+    fetchPage,
+} from './CrawlerFetchPage.ts';
+import {
+    __getRandomSearchEngineUrl,
+    __tryToGetNewPage,
+    __getNewPage,
+} from './CrawlerGetNewLink.ts';
+
+const CLOSE_TIMEOUT = 1000;
+
+/** A function of the other files, once it is bound to its crawler */
+type Bound<T> = OmitThisParameter<T>;
+
+interface StopOptions {
+    /** see MongoManager.close */
+    hasFailed?: boolean;
+}
+
+export class Crawler {
+    static statusType = crawlerStatusType;
+
+    id: number;
+    config: Config;
+    // null before init, and once the crawler is stopped: the work in progress then fails
+    browser: Browser | null = null;
+    page: BrowserPage | null = null;
+    // set by init
+    mongoManager!: MongoManager;
+    __status: CrawlerStatus = crawlerStatusType.initial;
+    __url = '';
+    __plugins: Partial<CrawlerPlugin>[] = [];
+    __stopPromise: Promise<void> | null = null;
+
+    // written in full: TypeScript must see that it never returns
+    error: (error: unknown) => never = error.bind(this);
+    logError: Bound<typeof logError> = logError.bind(this);
+    logDebug: Bound<typeof logDebug> = logDebug.bind(this);
+    log: Bound<typeof log> = log.bind(this);
+    logTime: Bound<typeof logTime> = logTime.bind(this);
+    logTimeEnd: Bound<typeof logTimeEnd> = logTimeEnd.bind(this);
+    __tryToFetchPage: Bound<typeof __tryToFetchPage> =
+        __tryToFetchPage.bind(this);
+    __recoverBrowser: Bound<typeof __recoverBrowser> =
+        __recoverBrowser.bind(this);
+    __navigate: Bound<typeof __navigate> = __navigate.bind(this);
+    __skipRefusedRedirection: Bound<typeof __skipRefusedRedirection> =
+        __skipRefusedRedirection.bind(this);
+    fetchPage: Bound<typeof fetchPage> = fetchPage.bind(this);
+    _fetchPageData: Bound<typeof _fetchPageData> = _fetchPageData.bind(this);
+    __getRandomSearchEngineUrl: Bound<typeof __getRandomSearchEngineUrl> =
+        __getRandomSearchEngineUrl.bind(this);
+    __getNewPage: Bound<typeof __getNewPage> = __getNewPage.bind(this);
+    __tryToGetNewPage: Bound<typeof __tryToGetNewPage> =
+        __tryToGetNewPage.bind(this);
+
+    constructor(config: UserConfig, id: number) {
+        this.id = id;
+        this.config = initConfig(config, defaultConfig);
+
+        this.logDebug('debug mode');
+        if (!this.config.loop) this.log('noLoop mode');
+    }
+
+    get status() {
+        return this.__status;
+    }
+
+    get isStopping() {
+        return this.__stopPromise !== null;
+    }
+
+    async init() {
+        this.__setStatus(Crawler.statusType.initialising);
+        await this.initBrowser();
+        await this.initPage();
+        // before any claim: each page would fail
+        await checkSelectorSyntax(this.page!, this.config);
+
+        this.mongoManager = new MongoManager(this.config, `Crawler ${this.id}`);
+        await this.mongoManager.init();
+        this.__setStatus(Crawler.statusType.initialised);
+        this.__plugins = await loadPlugins<CrawlerPlugin>(
+            crawlerPluginsFolderPath,
+            this,
+            this.logDebug,
+        );
+        await this.__runPlugins('onInit');
+    }
+
+    async initBrowser() {
+        this.browser = await puppeteer.launch(
+            getLaunchOptions(this.config, process.env),
+        );
+    }
+
+    async initPage() {
+        this.page = await this.browser!.newPage();
+        // a dialog blocks its page until it is closed
+        this.page.on('dialog', closeDialog);
+    }
+
+    async closeBrowser() {
+        const { browser } = this;
+        this.page = null;
+        this.browser = null;
+        if (!browser) return;
+        try {
+            await withTimeout(browser.close(), CLOSE_TIMEOUT);
+        } catch (err) {
+            this.logError(
+                'an error occured in closeBrowser',
+                (err as Error).message,
+            );
+            browser.process()?.kill('SIGKILL');
+        }
+    }
+
+    async restartBrowser() {
+        await this.closeBrowser();
+        await this.initBrowser();
+        await this.initPage();
+    }
+
+    /**
+     * Take a new tab, and close the others: the scripts of a page could cancel or replace the load of the
+     * next one, and the windows that it opens would run for ever
+     */
+    async renewPage() {
+        const previousPage = this.page;
+        try {
+            // first: a browser with a screen ends with its last tab
+            await this.initPage();
+            if (previousPage && !previousPage.isClosed())
+                await withTimeout(previousPage.close(), CLOSE_TIMEOUT);
+            await this.__closeOtherTabs();
+        } catch (err) {
+            if (this.isStopping) throw err;
+            this.logError(
+                'the browser does not answer, restart it:',
+                (err as Error).message,
+            );
+            await this.restartBrowser();
+        }
+    }
+
+    /**
+     * With the protocol of the browser: puppeteer does not know the windows whose url gives no content
+     */
+    async __closeOtherTabs() {
+        const session = await this.page!.createCDPSession();
+        const { targetInfo } = await session.send('Target.getTargetInfo');
+        const { targetInfos } = await session.send('Target.getTargets');
+        // settled: a window can close by itself in the meantime
+        await Promise.allSettled(
+            targetInfos
+                .filter(
+                    ({ type, targetId }) =>
+                        type === 'page' && targetId !== targetInfo.targetId,
+                )
+                .map(({ targetId }) =>
+                    session.send('Target.closeTarget', { targetId }),
+                ),
+        );
+        await session.detach();
+    }
+
+    /**
+     * Close everything, whatever the crawler is doing: the work in progress fails, and its page is released
+     */
+    stop({ hasFailed = false }: StopOptions = {}) {
+        this.__stopPromise ??= this.__close(hasFailed);
+        return this.__stopPromise;
+    }
+
+    async __close(hasFailed: boolean) {
+        this.__setStatus(Crawler.statusType.stopping);
+        await this.__runPlugins('onStop');
+        await this.closeBrowser();
+        await this.mongoManager?.close({ hasFailed });
+        this.__setStatus(Crawler.statusType.stopped);
+    }
+
+    /**
+     * Crawl until the crawler is stopped, or only one page when the loop option is false
+     */
+    async start() {
+        this.__setStatus(Crawler.statusType.running);
+        await this.__runPlugins('onStart');
+        this.logDebug('get start url');
+        const startPage = await this.__getStartPage();
+        this.logDebug('start page getted:', startPage);
+        await this.__loop(startPage);
+    }
+
+    /** ******* PRIVATE FUNCTION *********/
+
+    async __loop(startPage: ClaimedPage | null) {
+        let page = startPage;
+        do {
+            if (!page) this.error('there is no page to crawl');
+            page = await this.__crawlPage(page);
+        } while (this.config.loop && !this.isStopping);
+    }
+
+    async __crawlPage(page: ClaimedPage) {
+        this.__setUrl(page.url);
+        const loopStart = performance.now();
+        this.logTime('time to complete loop');
+
+        // fetch page
+        this.logTime('time to complete fetchPage');
+        const fetchedPages = await this.__tryToFetchPage(page);
+        this.logTimeEnd('time to complete fetchPage');
+
+        // get new link
+        this.logTime('time to complete getNewPage');
+        const newPage = await this.__tryToGetNewPage(fetchedPages);
+        if (this.isStopping) return null;
+        await this.__runPlugins('onNewLink', newPage);
+        this.logTimeEnd('time to complete getNewPage');
+
+        // minimum wait
+        this.logTimeEnd('time to complete loop');
+        const timeToFetch = performance.now() - loopStart;
+        if (timeToFetch < this.config.timeBetweenTwoFetch)
+            await wait(this.config.timeBetweenTwoFetch - timeToFetch);
+
+        return newPage;
+    }
+
+    async __getStartPage() {
+        const startPage = await this.mongoManager.insertAndClaimPage(
+            getStartUrl(this.config.start, this.id),
+        );
+        return (
+            startPage ||
+            // resume: __getNewPage would ask the search engine before the known pages of low score
+            (await this.mongoManager.claimBestPage()) ||
+            (await this.__getNewPage())
+        );
+    }
+
+    __setStatus(status: CrawlerStatus) {
+        this.__status = status;
+        this.log(status);
+        this.__informManager();
+    }
+
+    __setUrl(url: string) {
+        this.__url = url;
+        this.log(url);
+        this.__informManager();
+    }
+
+    async __runPlugins<Hook extends keyof CrawlerPlugin>(
+        hook: Hook,
+        ...params: HookParameters<CrawlerPlugin[Hook]>
+    ) {
+        return runOwnerPlugins<CrawlerPlugin, Hook>(this, hook, params);
+    }
+
+    /**
+     * Send the status to the manager. Does nothing when the crawler was not forked by a manager.
+     */
+    __informManager() {
+        if (!process.send || !process.connected) return;
+        const message: CrawlerUpdateMessage = {
+            type: 'crawlerUpdate',
+            id: this.id,
+            status: this.status,
+            url: this.__url,
+        };
+        process.send(message, undefined, undefined, (err: Error | null) => {
+            // without this callback, a failed send would crash the crawler
+            if (err) this.logDebug('manager is not informed:', err.message);
+        });
+    }
+}

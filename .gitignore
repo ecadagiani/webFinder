@@ -64,8 +64,8 @@ typings/
 .idea/
 .DS_Store
 
-src/plugins/PluginTest.js
-src/managerPlugins/PluginManagerTest.js
+src/plugins/PluginTest.mts
+src/managerPlugins/PluginManagerTest.mts
 
 # User configuration
 /config.json

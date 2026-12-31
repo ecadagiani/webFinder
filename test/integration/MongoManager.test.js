@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 const mongoose = require('mongoose');
 
-const MongoManager = require('../../src/mongo/MongoManager');
+const { MongoManager } = require('../../src/mongo/MongoManager.ts');
 
 const config = {
     mongo: {

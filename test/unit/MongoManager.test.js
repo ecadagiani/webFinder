@@ -2,7 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 
-const MongoManager = require('../../src/mongo/MongoManager');
+const { MongoManager } = require('../../src/mongo/MongoManager.ts');
 
 describe('MongoManager.insertPage', () => {
     it('should reject, and save no page, when its domain cannot be saved', async (t) => {

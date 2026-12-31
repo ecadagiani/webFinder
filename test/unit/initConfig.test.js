@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { initConfig } = require('../../src/lib/initConfig');
+const { initConfig } = require('../../src/lib/initConfig.ts');
 
 describe('initConfig', () => {
     it('should merge the user array with the default one when asked to', () => {

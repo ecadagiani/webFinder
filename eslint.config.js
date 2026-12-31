@@ -1,15 +1,14 @@
-const js = require('@eslint/js');
-const globals = require('globals');
+import js from '@eslint/js';
+import globals from 'globals';
 
-module.exports = [
+import { typescriptParser } from './eslint.typescriptParser.js';
+
+export default [
     // generated instructions for AI agents, which Git ignores
     { ignores: ['.claude/', '.cursor/', '.github/'] },
     js.configs.recommended,
     {
-        languageOptions: {
-            sourceType: 'commonjs',
-            globals: globals.node,
-        },
+        languageOptions: { globals: globals.node },
         rules: {
             'prefer-template': 'error',
             'no-var': 'error',
@@ -17,8 +16,16 @@ module.exports = [
         },
     },
     {
+        files: ['**/*.ts', '**/*.mts'],
+        languageOptions: { parser: typescriptParser },
+    },
+    {
+        files: ['test/**/*.js', 'example/**/*.js', 'dev.mongo-init.js'],
+        languageOptions: { sourceType: 'commonjs' },
+    },
+    {
         // page.evaluate callbacks run in the browser
-        files: ['src/Crawler/CrawlerFetchPage.js', 'example/Plugin.js'],
+        files: ['src/Crawler/CrawlerFetchPage.ts', 'example/Plugin.js'],
         languageOptions: { globals: globals.browser },
     },
     {
@@ -29,9 +36,9 @@ module.exports = [
     {
         // the parameters of the empty hooks document the plugin API
         files: [
-            'src/lib/*Plugin.js',
-            'src/plugins/*.js',
-            'src/managerPlugins/*.js',
+            'src/lib/*Plugin.ts',
+            'src/plugins/*',
+            'src/managerPlugins/*',
             'example/Plugin.js',
         ],
         rules: { 'no-unused-vars': ['error', { args: 'none' }] },

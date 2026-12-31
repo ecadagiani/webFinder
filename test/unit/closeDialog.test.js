@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { closeDialog } = require('../../src/Crawler/closeDialog');
+const { closeDialog } = require('../../src/Crawler/closeDialog.ts');
 
 describe('closeDialog', () => {
     it('should accept to leave the page', async (t) => {

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
     getFailureOutcome,
     isTemporaryStatus,
-} = require('../../src/Crawler/getFailureOutcome');
+} = require('../../src/Crawler/getFailureOutcome.ts');
 
 describe('getFailureOutcome', () => {
     it('should skip a download', () => {
