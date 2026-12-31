@@ -18,6 +18,8 @@ export const PageSchema = new Schema<Page>(
 
         error: { type: Boolean, default: false },
         errorMessage: String,
+        httpStatus: Number, // of the last try, null without answer
+        blocked: { type: Boolean, default: false },
     },
     {
         autoIndex: false, // MongoManager.init creates the indexes, to report their errors

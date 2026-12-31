@@ -266,7 +266,7 @@ They extend [`CrawlerPlugin`](src/lib/CrawlerPlugin.js).
 | `onStart()` | Before the first page. | Ignored. |
 | `onFetchPage(page)` | Before each attempt to load a page, in a new blank tab. `page` is the stored page, not the tab. | Ignored. |
 | `match(page, config, url)` | The page is loaded. `page` is the [Puppeteer page](https://pptr.dev/), `config` the whole configuration, `url` the URL of the stored page. | `{ match, matchTags }`: `match` is `true` if the page matches, and `matchTags` is an array of strings to store with it. The page matches if one plugin or one selector says so. A returned `true` is ignored. |
-| `onPageIsFetched(pageData)` | The page is read, and nothing is stored yet. Not called for a page that failed or was skipped. `pageData` is the stored page as it was before, with the new `match`, `matchTags`, `language` and `links`. | Ignored. |
+| `onPageIsFetched(pageData)` | The page is read, and nothing is stored yet. Not called for a page that failed or was skipped. `pageData` is the stored page as it was before, with the new `httpStatus`, `blocked`, `match`, `matchTags`, `language` and `links`. | Ignored. |
 | `setNewLink(previousDiscoveredPages)` | Before the choice of the next page, but not for the first one if `start` or a stored page is available. `previousDiscoveredPages` holds the stored pages that the last page links to. It is empty if the last page was not read. | The full URL of the next page, or `null`. A page already crawled is crawled again: the plugin has to remember what it has returned. A page that waits for its next try, is given up, or is taken by another crawler, is ignored, and the log says why. If several plugins return a URL, only one is used. |
 | `onNewLink(newPage)` | The next page is chosen. `newPage` is the stored page, or `null` if there is none left. | Ignored. |
 | `onStop()` | The crawler stops, and its browser is still open. The process is killed after `crawlerProcessExitWait`, 2 seconds by default, even if `pluginTimeout` is longer. | Ignored. |
@@ -343,6 +343,8 @@ Fields of `pages`:
 | `claimedAt` | Date when a crawler took the page, `null` once it is done with it. |
 | `error` | `true` if the last try failed. |
 | `errorMessage` | Last error, at most 500 characters. `null` after a success. |
+| `httpStatus` | HTTP status of the last try, `null` if the server did not answer, or if the page was skipped. |
+| `blocked` | `true` if the last answer refuses the crawler: status 403, 429 or 999, or a check page of Cloudflare. |
 | `nbTries` | Number of tries since the last success. The page is given up at 5. |
 | `retryDate` | A failed page is not tried again before this date. |
 | `createdAt`, `updatedAt` | Date when the page was found, and date of its last crawl. |
@@ -357,7 +359,13 @@ How to read the state of a page:
 | Failed, waiting for a new try | `fetched: false`, `error: true`, `nbTries` from 1 to 4 |
 | Given up | `fetched: false`, `error: true`, `nbTries: 5` |
 
-A page that answers 404, or any other 4xx status except 429, is read like any other.
+A page that answers 404, or any other 4xx status except 429, is read like any other: filter on `httpStatus` to tell it apart. This also holds for a page with `blocked: true`, whose content is the refusal of the site: add `blocked: false` to your filter if your selectors could match it. webFinder does not try to get around a refusal, and does not detect the sites that send theirs with the status 200.
+
+To list the domains that block the crawler:
+
+```bash
+docker compose -f example/compose.yml exec mongo mongosh mongodb://crawler:password@localhost/webfinder --quiet --eval 'db.pages.aggregate([{ $match: { blocked: true } }, { $sortByCount: "$domain" }]).toArray()'
+```
 
 To give new tries to the pages given up, for example after a long outage:
 

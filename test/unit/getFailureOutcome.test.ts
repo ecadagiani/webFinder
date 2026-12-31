@@ -93,6 +93,6 @@ describe('isTemporaryStatus', () => {
     });
 
     it('should refuse a page without answer', () => {
-        assert.equal(isTemporaryStatus(undefined), false);
+        assert.equal(isTemporaryStatus(null), false);
     });
 });

@@ -409,7 +409,11 @@ describe('Crawler.fetchPage', () => {
         crawler.log = t.mock.fn();
         crawler.renewPage = t.mock.fn();
         crawler.page = {
-            goto: () => ({ url: () => 'https://b.com/', status: () => 503 }),
+            goto: () => ({
+                url: () => 'https://b.com/',
+                status: () => 503,
+                headers: () => ({}),
+            }),
             url: () => 'chrome-error://chromewebdata/',
         };
         crawler.mongoManager = { saveSkippedPage: t.mock.fn() };
@@ -424,13 +428,18 @@ describe('Crawler.fetchPage', () => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.renewPage = t.mock.fn();
         crawler.page = {
-            goto: () => ({ url: () => 'https://a.com/', status: () => 503 }),
+            goto: () => ({
+                url: () => 'https://a.com/',
+                status: () => 503,
+                headers: () => ({}),
+            }),
         };
 
         await assert.rejects(crawler.fetchPage({ url: 'https://a.com/' }), {
             message: 'HTTP status 503',
             isNavigationError: true,
             httpStatus: 503,
+            blocked: false,
         });
     });
 
@@ -446,7 +455,11 @@ describe('Crawler.fetchPage', () => {
         crawler.log = t.mock.fn();
         crawler.renewPage = t.mock.fn();
         crawler.page = {
-            goto: () => ({ url: () => 'https://a.com/', status: () => 200 }),
+            goto: () => ({
+                url: () => 'https://a.com/',
+                status: () => 200,
+                headers: () => ({}),
+            }),
             url: () => 'https://b.com/',
         };
         crawler._fetchPageData = t.mock.fn();
@@ -463,12 +476,60 @@ describe('Crawler.fetchPage', () => {
     });
 });
 
+describe('Crawler.fetchPage on a site that blocks the crawler', () => {
+    it('should tell it in the log, to the plugins and to the database', async (t) => {
+        const crawler: TestCrawler = new Crawler(
+            { waitForBodyAppear: false },
+            1,
+        );
+        crawler.log = t.mock.fn();
+        crawler.renewPage = t.mock.fn();
+        crawler.page = {
+            goto: () => ({
+                url: () => 'https://a.com/',
+                status: () => 403,
+                headers: () => ({}),
+            }),
+            url: () => 'https://a.com/',
+        };
+        crawler._fetchPageData = () => ({ match: false, links: [] });
+        const runPlugins = t.mock.fn();
+        crawler.__runPlugins = runPlugins;
+        const saveCrawledPage = t.mock.fn();
+        crawler.mongoManager = { saveCrawledPage };
+
+        await crawler.fetchPage({ url: 'https://a.com/' });
+
+        assert.deepEqual(crawler.log.mock.calls[0].arguments, [
+            'the site blocks the crawler (HTTP status 403) - https://a.com/',
+        ]);
+        assert.deepEqual(runPlugins.mock.calls[1].arguments, [
+            'onPageIsFetched',
+            {
+                url: 'https://a.com/',
+                httpStatus: 403,
+                blocked: true,
+                match: false,
+                links: [],
+            },
+        ]);
+        assert.deepEqual(saveCrawledPage.mock.calls[0].arguments, [
+            { url: 'https://a.com/' },
+            { httpStatus: 403, blocked: true, match: false, links: [] },
+        ]);
+    });
+});
+
 describe('Crawler.fetchPage on an error without content', () => {
     it('should store the page without reading the page of Chromium', async (t) => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.renewPage = t.mock.fn();
         crawler.page = {
-            goto: () => ({ url: () => 'https://a.com/', status: () => 404 }),
+            goto: () => ({
+                url: () => 'https://a.com/',
+                status: () => 404,
+                headers: () => ({}),
+            }),
             url: () => 'chrome-error://chromewebdata/',
             waitForSelector: t.mock.fn(),
         };
@@ -482,7 +543,14 @@ describe('Crawler.fetchPage on an error without content', () => {
             crawler.mongoManager.saveCrawledPage.mock.calls[0].arguments,
             [
                 { url: 'https://a.com/' },
-                { match: false, matchTags: [], language: '', links: [] },
+                {
+                    httpStatus: 404,
+                    blocked: false,
+                    match: false,
+                    matchTags: [],
+                    language: '',
+                    links: [],
+                },
             ],
         );
     });
@@ -518,7 +586,13 @@ describe('Crawler.__tryToFetchPage', () => {
         assert.equal(crawler.fetchPage.mock.callCount(), 3);
         assert.deepEqual(
             saveFailedPage.mock.calls.map((call) => call.arguments),
-            [[{ url: 'https://a.com/' }, 'crash']],
+            [
+                [
+                    { url: 'https://a.com/' },
+                    'crash',
+                    { httpStatus: null, blocked: false },
+                ],
+            ],
         );
     });
 
@@ -573,7 +647,11 @@ describe('Crawler.__tryToFetchPage', () => {
         assert.equal(crawler.page.goto.mock.callCount(), 1);
         assert.deepEqual(
             crawler.mongoManager.saveFailedPage.mock.calls[0].arguments,
-            [{ url: 'https://a.com/' }, 'net::ERR_NAME_NOT_RESOLVED'],
+            [
+                { url: 'https://a.com/' },
+                'net::ERR_NAME_NOT_RESOLVED',
+                { httpStatus: null, blocked: false },
+            ],
         );
     });
 
@@ -649,7 +727,11 @@ describe('Crawler.__tryToFetchPage', () => {
 
         assert.deepEqual(
             crawler.mongoManager.saveFailedPage.mock.calls[0].arguments,
-            [{ url: 'https://a.com/' }, 'null'],
+            [
+                { url: 'https://a.com/' },
+                'null',
+                { httpStatus: null, blocked: false },
+            ],
         );
     });
 });

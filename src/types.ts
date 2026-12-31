@@ -115,8 +115,16 @@ export interface Config extends PlainOptions, Record<TagOption, Tag[]> {
     mongo: MongoConfig;
 }
 
+/** What the server has answered to the last try */
+export interface Answer {
+    /** null when there was no answer */
+    httpStatus: number | null;
+    /** the site refuses the crawler: see readAnswer */
+    blocked: boolean;
+}
+
 /** A page of the database */
-export interface Page {
+export interface Page extends Answer {
     _id: Types.ObjectId;
     url: string;
     domain: string;
@@ -193,6 +201,6 @@ export interface PageData extends Match {
     links: Link[];
 }
 
-/** Parameter of the onPageIsFetched hook: the page as it was stored before, with what was found in it */
+/** Parameter of the onPageIsFetched hook: the page as it was stored before, with the new answer and what was found in it */
 export type FetchedPage = Omit<Page, keyof PageData> &
     Omit<PageData, 'links'> & { links: ScoredLink[] };

@@ -67,7 +67,7 @@ export class CrawlerPlugin {
 
     /**
      * After an page was fetched
-     * @param pageData - the page as it was in the database, with the match, matchTags, language and links that were found in it
+     * @param pageData - the page as it was in the database, with the httpStatus and blocked of the new answer, and the match, matchTags, language and links that were found in it
      */
     onPageIsFetched(pageData: FetchedPage): Result<void> {}
 

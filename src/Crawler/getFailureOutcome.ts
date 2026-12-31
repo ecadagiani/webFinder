@@ -2,7 +2,8 @@
 export interface NavigationError extends Error {
     isNavigationError?: boolean;
     /** when the server has answered with a temporary error */
-    httpStatus?: number;
+    httpStatus?: number | null;
+    blocked?: boolean;
 }
 
 /**
@@ -26,7 +27,7 @@ export function getFailureOutcome(
 /**
  * Tells the errors that can end by themselves from the pages that are only missing or forbidden
  */
-export function isTemporaryStatus(httpStatus: number | undefined) {
-    if (httpStatus === undefined) return false;
+export function isTemporaryStatus(httpStatus: number | null) {
+    if (httpStatus === null) return false;
     return httpStatus === 429 || httpStatus >= 500;
 }

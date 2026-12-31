@@ -16,6 +16,7 @@ import { maxTries } from '../constants/crawlerconstants.ts';
 import { getHostsPattern } from '../lib/hosts.ts';
 import { wait, getDomain, normalizeUrl } from '../lib/tools.ts';
 import type {
+    Answer,
     ClaimedPage,
     Config,
     Domain,
@@ -36,6 +37,8 @@ const DOMAIN_PENALTY_DURATION = HOUR;
 const SEARCH_LIFETIME = 15 * 24 * HOUR;
 // after a failure: a limit of requests, an outage or a wrong key would fail again at once
 const ENGINE_PAUSE = 10 * 60 * 1000;
+
+const NO_ANSWER: Answer = { httpStatus: null, blocked: false };
 
 const LAST_TRY_MESSAGE = `The crawler stopped during the last try (${maxTries}) of this page`;
 
@@ -331,7 +334,7 @@ export class MongoManager {
      */
     async saveCrawledPage(
         page: Pick<Page, 'url'>,
-        pageData: Partial<Omit<PageData, 'links'>>,
+        pageData: Partial<Answer & Omit<PageData, 'links'>>,
     ) {
         await this.__saveOutcome(page, {
             ...pageData,
@@ -357,6 +360,7 @@ export class MongoManager {
             fetchDate: null,
             error: false,
             errorMessage: null,
+            ...NO_ANSWER,
             nbTries: 0,
             retryDate: null,
         });
@@ -369,6 +373,7 @@ export class MongoManager {
     async saveFailedPage(
         page: Pick<Page, 'url' | 'nbTries'>,
         errorMessage: string,
+        answer: Answer = NO_ANSWER,
     ) {
         const retryDate = getRetryDate(page);
         await this.__saveOutcome(page, {
@@ -376,6 +381,7 @@ export class MongoManager {
             fetchDate: null,
             error: true,
             errorMessage,
+            ...answer,
             retryDate,
         });
         // the pages of a dead domain would otherwise be tried one by one
