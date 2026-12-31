@@ -22,6 +22,7 @@ export default [
     {
         files: [
             'test/e2e/plugins/*.js',
+            'test/e2e/searchEngines/*.js',
             'example/**/*.js',
             'dev.mongo-init.js',
         ],

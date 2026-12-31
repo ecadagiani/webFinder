@@ -7,10 +7,12 @@ import { defaultConfig } from './constants/defaultConfig.ts';
 import {
     crawlerStatusType,
     managerPluginsFolderPath,
+    searchEnginesFolderPath,
 } from './constants/crawlerconstants.ts';
 import type { CrawlerStatus } from './constants/crawlerconstants.ts';
 import { getCrawlerUpdate } from './lib/getCrawlerUpdate.ts';
 import { initConfig } from './lib/initConfig.ts';
+import { loadSearchEngine } from './lib/loadSearchEngine.ts';
 import type { ManagerPlugin } from './lib/ManagerPlugin.ts';
 import { wait } from './lib/tools.ts';
 import { loadPlugins, runOwnerPlugins } from './lib/toolsPlugins.ts';
@@ -57,6 +59,8 @@ export class Manager {
 
     async init() {
         this.log('initialising');
+        // only to check it: a wrong option would otherwise stop each crawler, again and again
+        await loadSearchEngine(searchEnginesFolderPath, this.config);
         this.mongoManager = new MongoManager(this.config, 'Manager');
         await this.mongoManager.init();
 

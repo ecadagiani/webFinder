@@ -1,10 +1,7 @@
-import lodash from 'lodash';
-import { getRndInteger, getDomain } from '../lib/tools.ts';
-import { maxTries, searchEngineUrl } from '../constants/crawlerconstants.ts';
+import { getDomain } from '../lib/tools.ts';
+import { maxTries } from '../constants/crawlerconstants.ts';
 import type { ClaimedPage, Page } from '../types.ts';
 import type { Crawler } from './Crawler.ts';
-
-const { template, sampleSize } = lodash;
 
 /**
  * Why a page asked by a plugin could not be claimed, for the logs
@@ -95,15 +92,13 @@ export async function __getNewPage(
     }
 
     /* process by SEARCH ENGINE -------------------- */
-    // null if the search is off, if this one was fetched or has failed recently, or if another crawler holds it
-    const searchEnginePage =
-        this.config.searchTags.length > 0 &&
-        (await this.mongoManager.claimSearchPage(
-            this.__getRandomSearchEngineUrl(),
-        ));
-    if (searchEnginePage) {
-        this.logDebug('New link resolved by search link: ', searchEnginePage);
-        return searchEnginePage;
+    const resultPage = await this.mongoManager.claimPreviousPage(
+        await this.__search(),
+        this.config.interestMinimumScoreToContinue,
+    );
+    if (resultPage) {
+        this.logDebug('New link resolved by search engine: ', resultPage);
+        return resultPage;
     }
 
     /* process by PAGE FROM MONGO -------------------- */
@@ -111,28 +106,4 @@ export async function __getNewPage(
     const anyPage = await this.mongoManager.claimBestPage();
     this.logDebug('New link resolved by page from mongo: ', anyPage);
     return anyPage;
-}
-
-export function __getRandomSearchEngineUrl(this: Crawler) {
-    const {
-        searchTags,
-        maxCombinationSearchTags,
-        offsetMaxSearchEngine,
-        searchEngineLanguage,
-    } = this.config;
-    const nbTagsToDraw = getRndInteger(
-        1,
-        searchTags.length < maxCombinationSearchTags
-            ? searchTags.length
-            : maxCombinationSearchTags,
-    );
-
-    const resTags = sampleSize(searchTags, nbTagsToDraw);
-    const offset =
-        getRndInteger(0, Math.round(offsetMaxSearchEngine / 10)) * 10;
-    return template(searchEngineUrl)({
-        query: resTags.map(encodeURIComponent).join('+'),
-        language: searchEngineLanguage,
-        offset,
-    });
 }

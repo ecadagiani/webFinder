@@ -109,15 +109,6 @@ describe('initConfig', () => {
         assert.equal(config.domainScoreFunction('example.com', 3), -15);
     });
 
-    it('should give a score of 0 to the search engine domain', () => {
-        const config = initConfig(
-            { domainScoreFunction: '(domain, nbFetch) => nbFetch * -5' },
-            fake<DefaultConfig>({}),
-        );
-
-        assert.equal(config.domainScoreFunction('duckduckgo.com', 3), 0);
-    });
-
     it('should keep the default acceptInsecureCerts when the user sets no certificate option', () => {
         const config = initConfig(
             {},

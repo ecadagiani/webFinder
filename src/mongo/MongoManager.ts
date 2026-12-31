@@ -9,12 +9,20 @@ import type {
 } from 'mongoose';
 import { PageSchema } from './PageSchema.ts';
 import { DomainSchema } from './DomainSchema.ts';
+import { SearchSchema } from './SearchSchema.ts';
 import { getMongoUri } from './getMongoUri.ts';
 import { getMaxSilence, getClaimDuration } from './getClaimDuration.ts';
-import { maxTries, isSearchUrl } from '../constants/crawlerconstants.ts';
+import { maxTries } from '../constants/crawlerconstants.ts';
 import { getHostsPattern } from '../lib/hosts.ts';
 import { wait, getDomain, normalizeUrl } from '../lib/tools.ts';
-import type { ClaimedPage, Config, Domain, Page, PageData } from '../types.ts';
+import type {
+    ClaimedPage,
+    Config,
+    Domain,
+    Page,
+    PageData,
+    Search,
+} from '../types.ts';
 
 const DUPLICATE_KEY = 11000;
 
@@ -26,6 +34,8 @@ const HOUR = 60 * 60 * 1000;
 const FIRST_RETRY_DELAY = HOUR;
 const DOMAIN_PENALTY_DURATION = HOUR;
 const SEARCH_LIFETIME = 15 * 24 * HOUR;
+// after a failure: a limit of requests, an outage or a wrong key would fail again at once
+const ENGINE_PAUSE = 10 * 60 * 1000;
 
 const LAST_TRY_MESSAGE = `The crawler stopped during the last try (${maxTries}) of this page`;
 
@@ -37,23 +47,6 @@ function getCrawlableCondition() {
         fetched: false,
         nbTries: { $lt: maxTries },
         retryDate: { $not: { $gt: new Date() } },
-    };
-}
-
-/**
- * Filter of a search engine page to crawl, for the first time or again
- */
-function getSearchPageCondition() {
-    return {
-        $or: [
-            getCrawlableCondition(),
-            // a failed search has no limit of tries: an outage must not end the searches for good
-            { fetched: false, retryDate: { $lte: new Date() } },
-            {
-                fetched: true,
-                updatedAt: { $lt: new Date(Date.now() - SEARCH_LIFETIME) },
-            },
-        ],
     };
 }
 
@@ -100,9 +93,7 @@ function getRankingStages(
  * The delay grows, so that an outage of a night does not use up the tries of a healthy page.
  * @return null when the page is given up
  */
-function getRetryDate({ url, nbTries }: Pick<Page, 'url' | 'nbTries'>) {
-    // no limit of tries: an outage must not end the searches for good
-    if (isSearchUrl(url)) return new Date(Date.now() + FIRST_RETRY_DELAY);
+function getRetryDate({ nbTries }: Pick<Page, 'nbTries'>) {
     if (nbTries >= maxTries) return null;
     return new Date(Date.now() + FIRST_RETRY_DELAY * 4 ** (nbTries - 1));
 }
@@ -134,6 +125,8 @@ type MongoManagerConfig = Pick<
     | 'crawlerProcessExitWait'
 >;
 
+type SearchKey = Pick<Search, 'engine' | 'text' | 'page'>;
+
 type SampledDomain = Pick<Domain, '_id' | 'domain'>;
 
 interface CloseOptions {
@@ -152,6 +145,7 @@ export class MongoManager {
     __connection!: Connection;
     __PageModel!: Model<Page>;
     __DomainModel!: Model<Domain>;
+    __SearchModel!: Model<Search>;
     /** promise of the last claimed page, as it was before the claim */
     __lastClaim: Promise<Page | null> | null = null;
     __lastClaimDate: Date | null = null;
@@ -180,6 +174,10 @@ export class MongoManager {
         this.__DomainModel = this.__connection.model<Domain>(
             'Domain',
             DomainSchema,
+        );
+        this.__SearchModel = this.__connection.model<Search>(
+            'Search',
+            SearchSchema,
         );
         await this.__createIndexes();
         this.log('initialised');
@@ -218,6 +216,7 @@ export class MongoManager {
         try {
             await this.__PageModel.createIndexes();
             await this.__DomainModel.createIndexes();
+            await this.__SearchModel.createIndexes();
         } catch (err) {
             if (!isDuplicateKeyError(err)) throw err;
             throw new Error(
@@ -431,21 +430,7 @@ export class MongoManager {
                         $set: {
                             claimedAt,
                             nbTries,
-                            // a search that has already failed has more tries: it must come back even if this one stops the crawler
-                            retryDate: {
-                                $cond: [
-                                    {
-                                        $and: [
-                                            isLastTry,
-                                            { $gt: ['$retryDate', null] },
-                                        ],
-                                    },
-                                    new Date(
-                                        claimedAt.getTime() + FIRST_RETRY_DELAY,
-                                    ),
-                                    null,
-                                ],
-                            },
+                            retryDate: null,
                             // stays if the crawler does not survive the last try
                             error: { $or: ['$error', isLastTry] },
                             errorMessage: {
@@ -488,11 +473,60 @@ export class MongoManager {
     }
 
     /**
-     * Claim the page of a search
-     * @return null if it was fetched or has failed recently, or if another crawler holds it
+     * Reserve the next page of results of a search, for all the crawlers.
+     * Before the search, and not at its end: an engine can count it even if the crawler does not survive it.
+     * @return null if there is none left for now, if another crawler has just taken it, or if the engine has just failed
      */
-    async claimSearchPage(url: string) {
-        return this.insertAndClaimPage(url, getSearchPageCondition());
+    async claimSearch(
+        { engine, text }: Pick<Search, 'engine' | 'text'>,
+        maxPage: number,
+    ): Promise<SearchKey | null> {
+        const errorDate = { $gt: new Date(Date.now() - ENGINE_PAUSE) };
+        if (await this.__SearchModel.exists({ engine, errorDate })) return null;
+
+        const lifetimeStart = new Date(Date.now() - SEARCH_LIFETIME);
+        const lastSearch = await this.__SearchModel
+            .findOne({ engine, text, searchedAt: { $gt: lifetimeStart } })
+            .sort({ page: -1 })
+            .lean();
+        const page = (lastSearch?.page ?? 0) + 1;
+        if (lastSearch?.nbResults === 0 || page > maxPage) return null;
+
+        const search = { engine, text, page };
+        try {
+            await this.__SearchModel.updateOne(
+                { ...search, searchedAt: { $not: { $gt: lifetimeStart } } },
+                {
+                    searchedAt: new Date(),
+                    nbResults: null,
+                    errorDate: null,
+                    errorMessage: null,
+                },
+                { upsert: true },
+            );
+        } catch (err) {
+            // the filter did not find it, as another crawler has just changed its date
+            if (isDuplicateKeyError(err)) return null;
+            throw err;
+        }
+        return search;
+    }
+
+    async saveSearch({ engine, text, page }: SearchKey, nbResults: number) {
+        await this.__SearchModel.updateOne(
+            { engine, text, page },
+            { nbResults },
+        );
+    }
+
+    async saveFailedSearch(
+        { engine, text, page }: SearchKey,
+        errorMessage: string,
+    ) {
+        await this.__SearchModel.updateOne(
+            { engine, text, page },
+            { searchedAt: null, errorDate: new Date(), errorMessage },
+        );
     }
 
     async __releaseLastClaim(hasFailed: boolean) {
