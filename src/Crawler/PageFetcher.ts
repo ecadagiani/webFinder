@@ -27,6 +27,7 @@ import { mergeMatches } from './mergeMatches.ts';
 import { NavigationError } from './NavigationError.ts';
 import { isTemporaryStatus, readAnswer } from './readAnswer.ts';
 import { matchSelectors } from './searchSelectors.ts';
+import { StorageError } from './StorageError.ts';
 
 // for the content added by the scripts of the page
 const MIN_CONTENT_WAIT = 500;
@@ -122,6 +123,7 @@ export class PageFetcher {
 
     /**
      * @return the stored pages of the links
+     * @throws {StorageError}
      */
     async #store(
         page: ClaimedPage,
@@ -129,10 +131,14 @@ export class PageFetcher {
         links: ScoredLink[],
     ): Promise<Page[]> {
         const { pages } = this.#context.database;
-        // the links first: once the page is marked as fetched, nothing would find them again
-        const linkedPages = await pages.insertLinks(links);
-        await pages.saveCrawledPage(page, { ...this.#answer, ...pageData });
-        return linkedPages;
+        try {
+            // the links first: once the page is marked as fetched, nothing would find them again
+            const linkedPages = await pages.insertLinks(links);
+            await pages.saveCrawledPage(page, { ...this.#answer, ...pageData });
+            return linkedPages;
+        } catch (err) {
+            throw new StorageError(getErrorText(err), { cause: err });
+        }
     }
 
     /**
@@ -208,7 +214,13 @@ export class PageFetcher {
                 `links to private hosts refused (option crawlPrivateHosts): ${privateHosts.slice(0, 5).join(', ')}`,
             );
 
-        return selectLinks(rawLinks, config);
+        const links = selectLinks(rawLinks, config);
+        const { maxLinksPerPage } = config;
+        if (links.length > maxLinksPerPage)
+            logger.info(
+                `only the first ${maxLinksPerPage} links are kept, of ${links.length} (option maxLinksPerPage)`,
+            );
+        return links.slice(0, maxLinksPerPage);
     }
 
     /**

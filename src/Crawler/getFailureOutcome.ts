@@ -1,4 +1,5 @@
 import { NavigationError } from './NavigationError.ts';
+import { StorageError } from './StorageError.ts';
 
 /**
  * What to do after a failure in the crawl of a page:
@@ -11,6 +12,8 @@ export function getFailureOutcome(
     error: unknown,
     isBrowserConnected: boolean,
 ): 'skip' | 'postpone' | 'retry' {
+    // another load of the page would not repair the database
+    if (error instanceof StorageError) return 'postpone';
     // the message alone is not enough: a failure of the database can look the same
     if (!(error instanceof NavigationError) || !isBrowserConnected)
         return 'retry';

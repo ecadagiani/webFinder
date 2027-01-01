@@ -186,6 +186,8 @@ export class Manager {
             // killed: the signal is already sent
             if (!isSilent || !isAlive(child) || child.killed) continue;
             this.#logger.error(`crawler ${id} gives no news: stop it`);
+            // it can still end with the code 0
+            this.#hasFailedCrawler = true;
             this.#stopCrawler(crawler);
         }
     }

@@ -101,6 +101,58 @@ describe('PageFetcher.fetch', () => {
         assert.equal(saveCrawledPage.mock.callCount(), 0);
     });
 
+    it('should keep the first links of a page that has too many, and say so', async (t) => {
+        const evaluate = t.mock.fn<() => Promise<unknown>>();
+        evaluate.mock.mockImplementationOnce(async () => [], 0);
+        evaluate.mock.mockImplementationOnce(async () => 'en', 1);
+        evaluate.mock.mockImplementationOnce(
+            async () => [
+                { href: 'https://a.com/1', texts: [] },
+                { href: 'https://a.com/2', texts: [] },
+                { href: 'https://a.com/3', texts: [] },
+            ],
+            2,
+        );
+        const insertLinks = t.mock.fn(async () => []);
+        const context = buildContext({
+            config: buildConfig({
+                waitForBodyAppear: false,
+                maxLinksPerPage: 2,
+            }),
+            browser: fake({
+                renewTab: () => {},
+                page: buildTab({ evaluate }),
+            }),
+            database: fake({
+                domains: { reserveLoad: () => 0 },
+                pages: { insertLinks, saveCrawledPage: () => {} },
+            }),
+        });
+        const info = t.mock.method(context.logger, 'info', () => {});
+
+        await new PageFetcher(context).fetch(buildPage());
+
+        assert.deepEqual(insertLinks.mock.calls[0].arguments, [
+            [
+                {
+                    href: 'https://a.com/1',
+                    domain: 'a.com',
+                    texts: [],
+                    interestScore: 0,
+                },
+                {
+                    href: 'https://a.com/2',
+                    domain: 'a.com',
+                    texts: [],
+                    interestScore: 0,
+                },
+            ],
+        ]);
+        assert.deepEqual(info.mock.calls[0].arguments, [
+            'only the first 2 links are kept, of 3 (option maxLinksPerPage)',
+        ]);
+    });
+
     it('should give a new tab to the onFetchPage hook, then load the page in it', async () => {
         const calls: string[] = [];
         const plugin: Partial<CrawlerPlugin> = {
@@ -388,6 +440,29 @@ describe('PageFetcher.fetch of a page that fails', () => {
             'net::ERR_NAME_NOT_RESOLVED',
             { httpStatus: null, blocked: false },
         ]);
+    });
+
+    it('should not load the page again when the database cannot store it', async (t) => {
+        const renewTab = t.mock.fn();
+        const saveFailedPage = t.mock.fn(() => null);
+        const context = buildContext({
+            config: buildConfig({ waitForBodyAppear: false }),
+            browser: fake({ renewTab, isConnected: true, page: buildTab() }),
+            database: fake({
+                domains: { reserveLoad: () => 0 },
+                pages: {
+                    insertLinks: () =>
+                        Promise.reject(new Error('connection lost')),
+                    saveFailedPage,
+                },
+            }),
+        });
+        t.mock.method(context.logger, 'error', () => {});
+
+        await new PageFetcher(context).fetch(buildPage());
+
+        assert.equal(renewTab.mock.callCount(), 1);
+        assert.equal(saveFailedPage.mock.callCount(), 1);
     });
 
     it('should save the answer of a page that fails once the server has answered', async (t) => {

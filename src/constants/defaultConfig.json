@@ -20,6 +20,7 @@
     "maxErrorFetchPage": 3,
     "maxErrorGetNewLink": 3,
     "maxUrlLength": 800,
+    "maxLinksPerPage": 5000,
     "crawlInvisibleLink": false,
     "crawlPrivateHosts": false,
     "domainScoreFunction": "(domain, nbFetch) => nbFetch < 50 ? 0 : Math.floor( (nbFetch-50) * -5 )",

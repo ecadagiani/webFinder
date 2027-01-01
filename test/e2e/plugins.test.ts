@@ -22,7 +22,8 @@ describe('Plugins', () => {
 
     before(async () => {
         await stack.waitForEndOfCrawl();
-        await stack.waitForLog('crawler 1 exit');
+        await stack.waitForLog('there is no page to crawl');
+        await stack.compose('stop', 'web_finder');
         logs = await stack.getLogs();
     });
 

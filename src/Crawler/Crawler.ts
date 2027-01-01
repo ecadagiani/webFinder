@@ -10,13 +10,16 @@ import { PluginRunner } from '../lib/PluginRunner.ts';
 import { getStartUrl, wait } from '../lib/tools.ts';
 import { Database } from '../mongo/Database.ts';
 import type { ReleaseOptions } from '../mongo/PageQueue.ts';
-import type { ClaimedPage, Config, CrawlerStatus } from '../types.ts';
+import type { ClaimedPage, Config, CrawlerStatus, Page } from '../types.ts';
 import { BrowserSession } from './BrowserSession.ts';
 import type { CrawlerContext } from './CrawlerContext.ts';
 import { PageChooser } from './PageChooser.ts';
 import { PageFetcher } from './PageFetcher.ts';
 import { checkSelectorSyntax } from './searchSelectors.ts';
 import { WebSearch } from './WebSearch.ts';
+
+// other crawlers can find links in the meantime, and failed pages can reach their next try
+const DELAY_WITHOUT_PAGE = 2000;
 
 /**
  * Crawls one page after the other, in its own process
@@ -97,10 +100,15 @@ export class Crawler {
         const startUrl = getStartUrl(this.config.start, this.id);
         let page = await this.#chooser.chooseStartPage(startUrl);
 
-        do {
+        if (!this.config.loop) {
             if (!page) throw new Error('there is no page to crawl');
-            page = await this.#crawlPage(page);
-        } while (this.config.loop && !this.isStopping);
+            await this.#crawlPage(page);
+            return;
+        }
+        while (!this.isStopping)
+            page = page
+                ? await this.#crawlAndChooseNext(page)
+                : await this.#waitForPage();
     }
 
     /**
@@ -121,14 +129,21 @@ export class Crawler {
     }
 
     /**
-     * @return the next page, null if none is left
+     * @return the pages that it links to
      */
-    async #crawlPage(page: ClaimedPage): Promise<ClaimedPage | null> {
-        const start = performance.now();
+    async #crawlPage(page: ClaimedPage): Promise<Page[]> {
         this.#setUrl(page.url);
-        const linkedPages = await this.logger.time('fetch the page', () =>
+        return this.logger.time('fetch the page', () =>
             this.#fetcher.fetch(page),
         );
+    }
+
+    /**
+     * @return the next page, null if none is left
+     */
+    async #crawlAndChooseNext(page: ClaimedPage): Promise<ClaimedPage | null> {
+        const start = performance.now();
+        const linkedPages = await this.#crawlPage(page);
         const nextPage = await this.logger.time('choose the next page', () =>
             this.#chooser.chooseNextPage(linkedPages),
         );
@@ -137,6 +152,27 @@ export class Crawler {
 
         const duration = performance.now() - start;
         await wait(Math.max(0, this.config.timeBetweenTwoFetch - duration));
+        return nextPage;
+    }
+
+    /**
+     * No page is left, or those left are waiting for a new try
+     * @return the next page, null if there is still none
+     */
+    async #waitForPage(): Promise<ClaimedPage | null> {
+        if (this.#status !== 'waiting') {
+            this.logger.info('there is no page to crawl');
+            // the scripts of the last page would run, and send requests, during all the wait
+            await this.#browser.renewTab();
+        }
+        // each time: a silent crawler is taken for a hung one
+        this.#setStatus('waiting');
+
+        await wait(DELAY_WITHOUT_PAGE);
+        const nextPage = await this.#chooser.chooseNextPage([]);
+        if (!nextPage || this.isStopping) return null;
+        this.#setStatus('running');
+        await this.#plugins.run('onNewLink', nextPage);
         return nextPage;
     }
 
