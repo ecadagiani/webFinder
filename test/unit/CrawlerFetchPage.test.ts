@@ -87,7 +87,7 @@ describe('selectLinks', () => {
     const buildConfig = (
         fields?: Partial<Parameters<typeof selectLinks>[1]>,
     ) => ({
-        domainWhitelist: [],
+        excludedHosts: [],
         crawlPrivateHosts: false,
         start: 'https://a.com/',
         crawlInvisibleLink: false,
@@ -132,7 +132,7 @@ describe('selectLinks', () => {
                 { href: 'https://v2.docs.a.com/', texts: ['subdomain'] },
                 { href: 'https://a.com/', texts: ['kept'] },
             ],
-            buildConfig({ domainWhitelist: ['docs.a.com'] }),
+            buildConfig({ excludedHosts: ['docs.a.com'] }),
         );
 
         assert.deepEqual(links, [
@@ -194,7 +194,7 @@ describe('getRefusedRedirection', () => {
             'https://a.com/moved',
             'https://www.b.com/page',
             {
-                domainWhitelist: ['b.com'],
+                excludedHosts: ['b.com'],
                 start: 'https://a.com/',
                 crawlPrivateHosts: false,
             },
@@ -208,7 +208,7 @@ describe('getRefusedRedirection', () => {
             'https://a.com/moved',
             'https://c.com/page',
             {
-                domainWhitelist: ['b.com'],
+                excludedHosts: ['b.com'],
                 start: 'https://a.com/',
                 crawlPrivateHosts: false,
             },
@@ -222,7 +222,7 @@ describe('getRefusedRedirection', () => {
             'https://b.com/',
             'https://www.b.com/',
             {
-                domainWhitelist: ['b.com'],
+                excludedHosts: ['b.com'],
                 start: 'https://a.com/',
                 crawlPrivateHosts: false,
             },
@@ -238,7 +238,7 @@ describe('getRefusedRedirection to an unreachable site', () => {
             'https://a.com/moved',
             'chrome-error://chromewebdata/',
             {
-                domainWhitelist: [],
+                excludedHosts: [],
                 start: 'https://a.com/',
                 crawlPrivateHosts: false,
             },
@@ -448,7 +448,7 @@ describe('Crawler.fetchPage', () => {
 
     it('should skip a page redirected to an excluded host that answers with an error', async (t) => {
         const crawler: TestCrawler = new Crawler(
-            { domainWhitelist: ['b.com'], start: 'https://a.com/' },
+            { excludedHosts: ['b.com'], start: 'https://a.com/' },
             1,
         );
         crawler.log = t.mock.fn();
@@ -495,7 +495,7 @@ describe('Crawler.fetchPage', () => {
     it('should skip a page that leads to an excluded host once it is loaded', async (t) => {
         const crawler: TestCrawler = new Crawler(
             {
-                domainWhitelist: ['b.com'],
+                excludedHosts: ['b.com'],
                 start: 'https://a.com/',
                 waitForBodyAppear: false,
             },

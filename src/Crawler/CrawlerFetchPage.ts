@@ -27,7 +27,7 @@ const { chain, compact, uniq } = lodash;
 /** The options that accept or refuse a host */
 type HostOptions = Pick<
     Config,
-    'domainWhitelist' | 'crawlPrivateHosts' | 'start'
+    'excludedHosts' | 'crawlPrivateHosts' | 'start'
 >;
 
 /** A link as it is in a page */
@@ -64,7 +64,7 @@ export function selectLinks(
         | 'authorizedLinksExtensions'
         | 'maxUrlLength'
         | 'authorizedURIScheme'
-        | 'domainWhitelist'
+        | 'excludedHosts'
         | 'crawlPrivateHosts'
         | 'start'
     >,
@@ -87,7 +87,7 @@ export function selectLinks(
             return { ...urlParts, href: normalizeUrl(href), texts, invisible };
         })
         .filter(({ href, hostname, extension, uriScheme, invisible }) => {
-            // remove domainWhitelist, invisble link (depend to config), very long url, non supported uriScheme (ex: mailto:), non supported extension (ex: .png)
+            // remove excludedHosts, invisble link (depend to config), very long url, non supported uriScheme (ex: mailto:), non supported extension (ex: .png)
             if (href.length > maxUrlLength) return false;
             if (!crawlInvisibleLink && invisible) return false;
             if (!isHostAccepted(hostname)) return false;
@@ -157,7 +157,7 @@ export function getRefusedPrivateHosts(
     >,
 ) {
     const isHostAccepted = getHostFilter({
-        domainWhitelist: [],
+        excludedHosts: [],
         crawlPrivateHosts,
         start,
     });

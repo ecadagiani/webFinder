@@ -10,7 +10,7 @@ describe('Odd pages', () => {
     const stack = useStack('odd-pages', {
         config: {
             start: 'http://odd.test/',
-            domainWhitelist: ['excluded.test'],
+            excludedHosts: ['excluded.test'],
             waitForPageLoadTimeout: PAGE_LOAD_TIMEOUT,
             timeoutForBodyAppear: 2000,
             uninterestingTag: [{ tag: '^last:', impact: -10 }],

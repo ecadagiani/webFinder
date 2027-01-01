@@ -53,7 +53,7 @@ A page that cannot be loaded, because of an unknown host, a refused connection, 
 
 ## Crawl with respect
 
-webFinder does not read `robots.txt`, and does not say that it is a crawler: check yourself that the sites accept to be crawled. By default, all the crawlers together load at most one page per second of the same site: raise `timeBetweenTwoFetchPerDomain` for a small site, and exclude the sites you must not visit with `domainWhitelist`.
+webFinder does not read `robots.txt`, and does not say that it is a crawler: check yourself that the sites accept to be crawled. By default, all the crawlers together load at most one page per second of the same site: raise `timeBetweenTwoFetchPerDomain` for a small site, and exclude the sites you must not visit with `excludedHosts`.
 
 ## Configuration
 
@@ -75,7 +75,7 @@ The configuration is a JSON file, mounted at `/app/config.json` in the container
 }
 ```
 
-webFinder stops at start, with a message that names the option, when a value would break the crawl or have no effect: for example an invalid regular expression in a tag, or a duration written as a string. It does not detect a misspelled option.
+webFinder stops at start, with a message that names the option, when a value would break the crawl or have no effect: for example an invalid regular expression in a tag, a duration written as a string, or an option that does not exist.
 
 The configuration is trusted code: `domainScoreFunction` is evaluated as JavaScript. Never build it from an input you do not control.
 
@@ -90,7 +90,7 @@ All durations are numbers, in milliseconds. 0 is refused, except for `timeBetwee
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `start` | `""` | Required. Full URL of the first page, or an array of URLs. Give one URL per crawler: crawler number N takes the Nth URL, and a URL beyond `nbCrawler` is never used. If there are fewer URLs than crawlers, a crawler whose URL is taken starts with a search, or, without search, exits and starts again until the others have found links. |
+| `start` | `""` | Required. Full URL of the first page, or an array of URLs. Give one URL per crawler: crawler number N takes the Nth URL, and more URLs than `nbCrawler` are refused at start. If there are fewer URLs than crawlers, a crawler whose URL is taken starts with a search, or, without search, exits and starts again until the others have found links. |
 | `nbCrawler` | `1` | Number of crawlers. |
 | `loop` | `true` | With `false`, each crawler loads one page, then the application stops, with exit code 0, or 1 if a crawler failed. A page that cannot be loaded is not a failure of the crawler: read its `error` field. |
 | `timeBetweenTwoFetch` | `1000` | Minimum time between the starts of two pages, for one crawler. |
@@ -113,17 +113,17 @@ A page also matches when the `match` hook of a plugin says so.
 
 ### Links to follow
 
-A link that one of these options refuses is not stored. They do not apply to `start`, nor to the URLs that a plugin returns. After a change, a page already stored can still be crawled, except on a domain that `domainWhitelist` now excludes.
+A link that one of these options refuses is not stored. They do not apply to `start`, nor to the URLs that a plugin returns. After a change, a page already stored can still be crawled, except on a domain that `excludedHosts` now excludes.
 
 The hosts are also checked at the end of a redirection: a page that leads to a refused host is not read, but its request has been sent.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `domainWhitelist` | `["libraryofbabel.info", "theinfinitelibrary.com"]` | Despite its name, the list of the **excluded** hosts. An entry also excludes its subdomains: `example.com` excludes `docs.example.com`, and `docs.example.com` does not exclude `example.com`. Write only the host: `https://example.com` and `*.example.com` are refused at start. |
-| `mergeDomainWhitelist` | `true` | Add your list to the default one. |
-| `authorizedURIScheme` | `["http", "https", "shttp"]` | Accepted schemes. |
+| `excludedHosts` | `["libraryofbabel.info", "theinfinitelibrary.com"]` | Hosts to exclude. An entry also excludes its subdomains: `example.com` excludes `docs.example.com`, and `docs.example.com` does not exclude `example.com`. Write only the host: `https://example.com` and `*.example.com` are refused at start. |
+| `mergeExcludedHosts` | `true` | Add your list to the default one. |
+| `authorizedURIScheme` | `["http", "https", "shttp"]` | Accepted schemes, in lower case and without colon. |
 | `mergeAuthorizedURIScheme` | `true` | Add your list to the default one. |
-| `authorizedLinksExtensions` | `["html", "html5", "htm", "php", "php3"]` | Accepted file extensions, compared without case. The extension is what follows the last dot of the path, so `/wiki/Node.js` is refused by default. A path without extension, or that ends with a number such as `/v1.2`, is always accepted. |
+| `authorizedLinksExtensions` | `["html", "html5", "htm", "php", "php3"]` | Accepted file extensions, without their dot, compared without case. The extension is what follows the last dot of the path, so `/wiki/Node.js` is refused by default. A path without extension, or that ends with a number such as `/v1.2`, is always accepted. |
 | `mergeAuthorizedLinksExtensions` | `true` | Add your list to the default one. |
 | `maxUrlLength` | `800` | Maximum length of a URL. |
 | `crawlInvisibleLink` | `false` | Also follow the links that the page does not display. |
@@ -133,7 +133,7 @@ The hosts are also checked at the end of a redirection: a page that leads to a r
 
 The score of a link is the sum of the impacts below. It is computed when the link is found for the first time, then kept: a change of these options does not change the score of the pages already stored.
 
-A tag is a string, or an object `{ "tag", "impact" }`. A string takes the default impact of its list. Tags are regular expressions, tested without case, that can match anywhere: `add` also matches `address`. Escape the special characters: `c++` is written `"c\\+\\+"` in JSON. To cancel a default tag, give the same tag with an impact of 0.
+A tag is a string, or an object `{ "tag", "impact" }`. A string takes the default impact of its list. Tags are regular expressions, tested without case, that can match anywhere: `add` also matches `address`, and `"\\badd\\b"` only the whole word. Escape the special characters: `c++` is written `"c\\+\\+"` in JSON. To cancel a default tag, give the same tag with an impact of 0.
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -142,13 +142,13 @@ A tag is a string, or an object `{ "tag", "impact" }`. A string takes the defaul
 | `mergeInterestTag` | `true` | Add your list to the default one. |
 | `uninterestingTag` | `[]` | Same as `interestTag`, for the tags to avoid. Give them a negative impact. |
 | `uninterestingTagDefaultImpact` | `-1` | Impact of a tag of `uninterestingTag` given as a string. |
-| `mergeUninterestTag` | `true` | Add your list to the default one. |
+| `mergeUninterestingTag` | `true` | Add your list to the default one. |
 | `interestTagUrl` | `[]` | Tags to look for in the whole URL of a link. |
 | `interestTagUrlDefaultImpact` | `2` | Impact of a tag of `interestTagUrl` given as a string. |
 | `mergeInterestTagUrl` | `true` | Add your list to the default one. |
-| `uninterestingTagUrl` | `[{ "tag": "admin", "impact": -1 }, "cart", "checkout", "favorite", "password", "register", "registration", "sendfriend", "wishlist", "signin", "login", "cgi-bin", "includes", "var", "filter", "limit", "order", "sort", "sessionid", "session_id", "SID", "PHPSESSID", "add"]` | Same as `interestTagUrl`, for the tags to avoid. Give them a negative impact. |
+| `uninterestingTagUrl` | `[{ "tag": "admin", "impact": -1 }, "cart", "checkout", "favorite", "password", "register", "registration", "sendfriend", "wishlist", "signin", "login", "cgi-bin", "includes", "\\bvar\\b", "filter", "limit", "order", "sort", "sessionid", "session_id", "\\bSID\\b", "PHPSESSID", "\\badd\\b"]` | Same as `interestTagUrl`, for the tags to avoid. Give them a negative impact. |
 | `uninterestingTagUrlDefaultImpact` | `-2` | Impact of a tag of `uninterestingTagUrl` given as a string. |
-| `mergeUninterestTagUrl` | `true` | Add your list to the default one. |
+| `mergeUninterestingTagUrl` | `true` | Add your list to the default one. |
 | `interestLanguage` | `[]` | Languages to prefer. They are compared, without case, with the whole `lang` attribute of the page that holds the link: `en` does not match `en-US`. With an empty list, the language does not count. |
 | `interestLanguageImpact` | `20` | Impact when the language is in `interestLanguage`. |
 | `uninterestLanguageImpact` | `-10` | Impact when it is not. |
@@ -181,7 +181,7 @@ The search is off by default. To turn it on, name an engine in `searchEngine`, g
 | `brave` | `apiKey` (required), `country` (`"ALL"`), `language` (`"en"`) | The [API of Brave Search](https://api-dashboard.search.brave.com/). Each page of 20 results is a paid request: see below how to limit them. |
 | `marginalia` | `apiKey` (`"public"`) | The [API of Marginalia](https://about.marginalia-search.com/article/api/), an index of small sites. The shared key `public` often answers `HTTP status 429`, and the free keys are for a non-commercial use. |
 
-A search draws words at random from `searchTags`, and takes the first page of results that was not asked for in the last 15 days, up to `maxSearchPage`. It stops at the first page without result. The crawlers share this state, so the number of requests in 15 days is at most the number of possible combinations of words, multiplied by `maxSearchPage`: 15 combinations for 5 words with the default options, thus 75 requests.
+A search draws words at random from `searchTags`, and takes the page of results that follows the last one asked for in the last 15 days, up to `maxSearchPage`. It stops at the first page without result. The crawlers share this state, so the number of requests in 15 days is at most the number of possible combinations of words, multiplied by `maxSearchPage`: 15 combinations for 5 words with the default options, thus 75 requests. A search that failed is not counted, and is done again.
 
 The results are filtered and scored like the links of a page: the title is the text of the link, and the language is the first one of `interestLanguage`. When an engine fails, the error is logged, and no crawler uses it for 10 minutes.
 

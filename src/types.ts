@@ -60,16 +60,16 @@ interface PlainOptions {
     interestLanguage: string[];
     interestLanguageImpact: number;
     uninterestLanguageImpact: number;
-    domainWhitelist: string[];
-    mergeDomainWhitelist: boolean;
+    excludedHosts: string[];
+    mergeExcludedHosts: boolean;
     interestTagDefaultImpact: number;
     mergeInterestTag: boolean;
     uninterestingTagDefaultImpact: number;
-    mergeUninterestTag: boolean;
+    mergeUninterestingTag: boolean;
     interestTagUrlDefaultImpact: number;
     mergeInterestTagUrl: boolean;
     uninterestingTagUrlDefaultImpact: number;
-    mergeUninterestTagUrl: boolean;
+    mergeUninterestingTagUrl: boolean;
     /** name of a file of src/searchEngines, null to turn the search off */
     searchEngine: string | null;
     /** given to the search engine: each one has its own */

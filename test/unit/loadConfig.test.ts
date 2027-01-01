@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { loadConfig, checkStart } from '../../src/lib/loadConfig.ts';
+import { loadConfig } from '../../src/lib/loadConfig.ts';
 
 describe('loadConfig', () => {
     it('should say which file to create when it is missing', () => {
@@ -38,44 +38,27 @@ describe('loadConfig', () => {
         });
     });
 
+    it('should reject a file that holds no object', (t) => {
+        t.mock.method(fs, 'readFileSync', () => '[]');
+
+        assert.throws(
+            () => loadConfig('/app/config.json'),
+            /must hold an object/,
+        );
+    });
+
     it('should return a valid configuration', (t) => {
         t.mock.method(
             fs,
             'readFileSync',
-            () => '{ "start": "https://example.com/", "nbCrawler": 2 }',
+            () =>
+                '{ "start": "https://a.com/", "nbCrawler": 2, "mongo": { "host": "mongo", "port": 27017, "database": "webfinder" } }',
         );
 
-        assert.deepEqual(loadConfig('/app/config.json'), {
-            start: 'https://example.com/',
-            nbCrawler: 2,
-        });
-    });
-});
+        const config = loadConfig('/app/config.json');
 
-describe('checkStart', () => {
-    it('should reject a missing start', () => {
-        assert.throws(() => checkStart(undefined), /needs a "start"/);
-    });
-
-    it('should reject an empty start', () => {
-        assert.throws(() => checkStart(''), /needs a "start"/);
-    });
-
-    it('should reject an empty array', () => {
-        assert.throws(() => checkStart([]), /needs a "start"/);
-    });
-
-    it('should reject a url without scheme', () => {
-        assert.throws(() => checkStart('example.com'), /needs a "start"/);
-    });
-
-    it('should accept a url', () => {
-        assert.doesNotThrow(() => checkStart('https://example.com/'));
-    });
-
-    it('should accept an array of urls', () => {
-        assert.doesNotThrow(() =>
-            checkStart(['https://a.com/', 'https://b.com/']),
-        );
+        assert.equal(config.start, 'https://a.com/');
+        assert.equal(config.nbCrawler, 2);
+        assert.equal(config.mongo?.host, 'mongo');
     });
 });

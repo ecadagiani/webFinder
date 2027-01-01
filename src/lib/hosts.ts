@@ -52,17 +52,17 @@ export function isPrivateHost(hostname: string) {
 }
 
 /**
- * Tells whether the links to a host are followed
+ * @return a function that tells whether the links to a host are followed
  */
 export function getHostFilter({
-    domainWhitelist,
+    excludedHosts,
     crawlPrivateHosts,
     start,
-}: Pick<Config, 'domainWhitelist' | 'crawlPrivateHosts' | 'start'>) {
-    const excludedHosts = getHostsPattern(domainWhitelist);
+}: Pick<Config, 'excludedHosts' | 'crawlPrivateHosts' | 'start'>) {
+    const excludedPattern = getHostsPattern(excludedHosts);
     const startHosts = [start].flat().map(getDomain);
     return (hostname: string) =>
-        !excludedHosts.test(hostname) &&
+        !excludedPattern.test(hostname) &&
         (crawlPrivateHosts ||
             startHosts.includes(hostname) ||
             !isPrivateHost(hostname));

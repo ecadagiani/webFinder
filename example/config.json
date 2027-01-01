@@ -9,11 +9,22 @@
         "password": "password"
     },
     "waitForPageLoadTimeout": 15000,
-    "interestMinimumScoreToContinue": -10,
-    "interestRandRange": {
-        "min": 0,
-        "max": 10
-    },
     "browserLanguage": "en-US",
-    "interestTag": ["react", "dev"]
+    "interestTag": [
+        {
+            "tag": "react",
+            "impact": 5
+        }
+    ],
+    "interestTagUrl": ["react"],
+    "domainScoreFunction": "(domain, nbFetch) => nbFetch * -1",
+    "excludedHosts": [
+        "facebook.com",
+        "google.com",
+        "instagram.com",
+        "linkedin.com",
+        "twitter.com",
+        "x.com",
+        "youtube.com"
+    ]
 }

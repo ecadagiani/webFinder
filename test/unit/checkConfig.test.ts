@@ -2,11 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { defaultConfig } from '../../src/constants/defaultConfig.ts';
-import { checkConfig as checkUserConfig } from '../../src/lib/checkConfig.ts';
-import type { UserConfig } from '../../src/types.ts';
+import {
+    checkConfig as checkUserConfig,
+    checkRequiredOptions,
+} from '../../src/lib/checkConfig.ts';
 
 // the file of the user can hold any value
-const checkConfig = (config: object) => checkUserConfig(config as UserConfig);
+const checkConfig = checkUserConfig as (config: object) => void;
 
 describe('checkConfig', () => {
     it('should accept the default configuration', () => {
@@ -34,6 +36,54 @@ describe('checkConfig', () => {
         assert.doesNotThrow(() => checkConfig({ interestTag: ['^c\\+\\+$'] }));
     });
 
+    it('should reject a merge option that is not a boolean', () => {
+        assert.throws(() => checkConfig({ mergeExcludedHosts: 'false' }), {
+            message: 'The option "mergeExcludedHosts" must be true or false',
+        });
+    });
+
+    it('should name the wrong option of mongo', () => {
+        assert.throws(
+            () => checkConfig({ mongo: { maxConnectionTry: 'three' } }),
+            {
+                message:
+                    'The option "mongo.maxConnectionTry" must be an integer above 0',
+            },
+        );
+    });
+
+    it('should accept a port written as a number or a string', () => {
+        assert.doesNotThrow(() => checkConfig({ mongo: { port: 27017 } }));
+        assert.doesNotThrow(() => checkConfig({ mongo: { port: '27017' } }));
+    });
+
+    it('should reject tags that are not in an array', () => {
+        assert.throws(() => checkConfig({ interestTag: 'react' }), {
+            message: 'The option "interestTag" must be an array of tags',
+        });
+    });
+
+    it('should reject an extension with its dot', () => {
+        assert.throws(
+            () => checkConfig({ authorizedLinksExtensions: ['.asp'] }),
+            /^Error: The option "authorizedLinksExtensions" must be/,
+        );
+    });
+
+    it('should reject a scheme with its colon', () => {
+        assert.throws(
+            () => checkConfig({ authorizedURIScheme: ['https:'] }),
+            /^Error: The option "authorizedURIScheme" must be/,
+        );
+    });
+
+    it('should reject a selector without tag', () => {
+        assert.throws(
+            () => checkConfig({ searchSelectors: [{ selector: 'a' }] }),
+            /^Error: The option "searchSelectors" must be/,
+        );
+    });
+
     it('should reject a nbCrawler of 0', () => {
         assert.throws(() => checkConfig({ nbCrawler: 0 }), {
             message: 'The option "nbCrawler" must be an integer above 0',
@@ -42,7 +92,7 @@ describe('checkConfig', () => {
 
     it('should reject a maxUrlLength of null', () => {
         assert.throws(() => checkConfig({ maxUrlLength: null }), {
-            message: 'The option "maxUrlLength" must be a number above 0',
+            message: 'The option "maxUrlLength" must be an integer above 0',
         });
     });
 
@@ -157,7 +207,7 @@ describe('checkConfig', () => {
     it('should accept the hosts to exclude', () => {
         assert.doesNotThrow(() =>
             checkConfig({
-                domainWhitelist: [
+                excludedHosts: [
                     'a.com',
                     'WWW.A.com',
                     'localhost',
@@ -169,75 +219,75 @@ describe('checkConfig', () => {
         );
     });
 
-    it('should reject a domainWhitelist that is not an array', () => {
-        assert.throws(() => checkConfig({ domainWhitelist: 'a.com' }), {
-            message: 'The option "domainWhitelist" must be an array of hosts',
+    it('should reject a excludedHosts that is not an array', () => {
+        assert.throws(() => checkConfig({ excludedHosts: 'a.com' }), {
+            message: 'The option "excludedHosts" must be an array of hosts',
         });
     });
 
     it('should say how to write a host to exclude', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['a.com', '*.b.com'] }),
+            () => checkConfig({ excludedHosts: ['a.com', '*.b.com'] }),
             {
                 message:
-                    'The option "domainWhitelist" holds "*.b.com", which is not a host. Write it like "example.com", which also covers its subdomains: without scheme, port, path or "*", and in the "xn--" form if it has accents',
+                    'The option "excludedHosts" holds "*.b.com", which is not a host. Write it like "example.com", which also covers its subdomains: without scheme, port, path or "*", and in the "xn--" form if it has accents',
             },
         );
     });
 
     it('should reject a host to exclude that starts with a dot', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['.a.com'] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: ['.a.com'] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
     it('should reject a host to exclude that ends with a dot', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['a.com.'] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: ['a.com.'] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
     it('should reject a url in the place of a host to exclude', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['https://a.com'] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: ['https://a.com'] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
     it('should reject a host to exclude with a port', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['a.com:8080'] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: ['a.com:8080'] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
     it('should reject a host to exclude with a path', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['a.com/docs'] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: ['a.com/docs'] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
     it('should reject a host to exclude with accents', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['münchen.de'] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: ['münchen.de'] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
     it('should reject an IPv6 address to exclude without brackets', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: ['::1'] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: ['::1'] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
     it('should reject a null in the place of a host to exclude', () => {
         assert.throws(
-            () => checkConfig({ domainWhitelist: [null] }),
-            /^Error: The option "domainWhitelist" holds .*, which is not a host/,
+            () => checkConfig({ excludedHosts: [null] }),
+            /^Error: The option "excludedHosts" holds .*, which is not a host/,
         );
     });
 
@@ -254,56 +304,56 @@ describe('checkConfig', () => {
     it('should reject a timeBetweenTwoFetch that is a string', () => {
         assert.throws(() => checkConfig({ timeBetweenTwoFetch: '2000' }), {
             message:
-                'The option "timeBetweenTwoFetch" must be a number of milliseconds, from 0 to 2147483647',
+                'The option "timeBetweenTwoFetch" must be a number of milliseconds, from 0 to 2147482647',
         });
     });
 
     it('should reject a negative timeBetweenTwoFetchPerDomain', () => {
         assert.throws(() => checkConfig({ timeBetweenTwoFetchPerDomain: -1 }), {
             message:
-                'The option "timeBetweenTwoFetchPerDomain" must be a number of milliseconds, from 0 to 2147483647',
+                'The option "timeBetweenTwoFetchPerDomain" must be a number of milliseconds, from 0 to 2147482647',
         });
     });
 
     it('should reject a negative crawlerProcessExitWait', () => {
         assert.throws(() => checkConfig({ crawlerProcessExitWait: -1 }), {
             message:
-                'The option "crawlerProcessExitWait" must be a number of milliseconds, from 0 to 2147483647',
+                'The option "crawlerProcessExitWait" must be a number of milliseconds, from 0 to 2147482647',
         });
     });
 
     it('should reject a loopMaxTimeout of 0', () => {
         assert.throws(() => checkConfig({ loopMaxTimeout: 0 }), {
             message:
-                'The option "loopMaxTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
+                'The option "loopMaxTimeout" must be a number of milliseconds, above 0 and up to 2147482647',
         });
     });
 
     it('should reject a waitForPageLoadTimeout of 0', () => {
         assert.throws(() => checkConfig({ waitForPageLoadTimeout: 0 }), {
             message:
-                'The option "waitForPageLoadTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
+                'The option "waitForPageLoadTimeout" must be a number of milliseconds, above 0 and up to 2147482647',
         });
     });
 
     it('should reject a timeoutForBodyAppear that is a string', () => {
         assert.throws(() => checkConfig({ timeoutForBodyAppear: '5000' }), {
             message:
-                'The option "timeoutForBodyAppear" must be a number of milliseconds, above 0 and up to 2147483647',
+                'The option "timeoutForBodyAppear" must be a number of milliseconds, above 0 and up to 2147482647',
         });
     });
 
     it('should reject a loopMaxTimeout that the timers of Node.js cannot hold', () => {
         assert.throws(() => checkConfig({ loopMaxTimeout: 2 ** 31 }), {
             message:
-                'The option "loopMaxTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
+                'The option "loopMaxTimeout" must be a number of milliseconds, above 0 and up to 2147482647',
         });
     });
 
     it('should reject a pluginTimeout of null', () => {
         assert.throws(() => checkConfig({ pluginTimeout: null }), {
             message:
-                'The option "pluginTimeout" must be a number of milliseconds, above 0 and up to 2147483647',
+                'The option "pluginTimeout" must be a number of milliseconds, above 0 and up to 2147482647',
         });
     });
 
@@ -380,5 +430,108 @@ describe('checkConfig', () => {
             message:
                 'The option "domainScoreFunction" must return a number, not undefined, for 0 page(s) crawled',
         });
+    });
+
+    it('should reject an option that does not exist', () => {
+        assert.throws(() => checkConfig({ nbCrawlers: 2 }), {
+            message: 'The option "nbCrawlers" does not exist',
+        });
+    });
+
+    it('should give the new name of a renamed option', () => {
+        assert.throws(() => checkConfig({ domainWhitelist: ['a.com'] }), {
+            message:
+                'The option "domainWhitelist" is now named "excludedHosts"',
+        });
+    });
+
+    it('should reject an option of mongo that does not exist', () => {
+        assert.throws(() => checkConfig({ mongo: { hostname: 'mongo' } }), {
+            message: 'The option "mongo.hostname" does not exist',
+        });
+    });
+
+    it('should reject an impact that is a string', () => {
+        assert.throws(
+            () => checkConfig({ interestTag: [{ tag: 'react', impact: '5' }] }),
+            {
+                message:
+                    'The option "interestTag" holds the tag "react", whose impact must be a number',
+            },
+        );
+    });
+
+    it('should reject a default impact that is a string', () => {
+        assert.throws(
+            () => checkConfig({ interestTagDefaultImpact: '1' }),
+            /The option "interestTagDefaultImpact" must be a number/,
+        );
+    });
+});
+
+describe('checkRequiredOptions', () => {
+    const mongo = { host: 'mongo', port: 27017, database: 'webfinder' };
+
+    it('should reject a missing start', () => {
+        assert.throws(() => checkRequiredOptions({ mongo }), /needs a "start"/);
+    });
+
+    it('should reject an empty start', () => {
+        assert.throws(
+            () => checkRequiredOptions({ start: '', mongo }),
+            /needs a "start"/,
+        );
+    });
+
+    it('should reject an empty array', () => {
+        assert.throws(
+            () => checkRequiredOptions({ start: [], mongo }),
+            /needs a "start"/,
+        );
+    });
+
+    it('should reject a url without scheme', () => {
+        assert.throws(
+            () => checkRequiredOptions({ start: 'example.com', mongo }),
+            /needs a "start"/,
+        );
+    });
+
+    it('should reject a database without host', () => {
+        assert.throws(
+            () =>
+                checkRequiredOptions({
+                    start: 'https://a.com/',
+                    mongo: { port: 27017, database: 'webfinder' },
+                }),
+            /needs a "mongo.host"/,
+        );
+    });
+
+    it('should accept a url', () => {
+        assert.doesNotThrow(() =>
+            checkRequiredOptions({ start: 'https://a.com/', mongo }),
+        );
+    });
+
+    it('should accept an array of urls', () => {
+        assert.doesNotThrow(() =>
+            checkRequiredOptions({
+                start: ['https://a.com/', 'https://b.com/'],
+                nbCrawler: 2,
+                mongo,
+            }),
+        );
+    });
+
+    it('should reject more urls than crawlers', () => {
+        assert.throws(
+            () =>
+                checkRequiredOptions({
+                    start: ['https://a.com/', 'https://b.com/'],
+                    mongo,
+                }),
+            /"start" holds 2 urls for 1 crawler/,
+        );
     });
 });
