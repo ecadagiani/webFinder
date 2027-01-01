@@ -90,9 +90,9 @@ All durations are numbers, in milliseconds. 0 is refused, except for `timeBetwee
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `start` | `""` | Required. Full URL of the first page, or an array of URLs. Give one URL per crawler: crawler number N takes the Nth URL, and more URLs than `nbCrawler` are refused at start. If there are fewer URLs than crawlers, a crawler whose URL is taken starts with a search, or, without search, exits and starts again until the others have found links. |
+| `start` | `""` | Required. Full URL of the first page, or an array of URLs. Give one URL per crawler: crawler number N takes the Nth URL, and more URLs than `nbCrawler` are refused at start. If there are fewer URLs than crawlers, a crawler whose URL is taken starts with a search, or, without search, waits until the others have found links. |
 | `nbCrawler` | `1` | Number of crawlers. |
-| `loop` | `true` | With `false`, each crawler loads one page, then the application stops, with exit code 0, or 1 if a crawler failed. A page that cannot be loaded is not a failure of the crawler: read its `error` field. |
+| `loop` | `true` | With `false`, each crawler loads one page, and chooses no other. The application then stops, with exit code 0, or 1 if a crawler failed or found no page to crawl. A page that cannot be loaded is not a failure of the crawler: read its `error` field. |
 | `timeBetweenTwoFetch` | `1000` | Minimum time between the starts of two pages, for one crawler. |
 | `timeBetweenTwoFetchPerDomain` | `1000` | Minimum time between two pages of the same domain, for all the crawlers together, new attempts included. A crawler that has chosen a page waits for its turn, even if another domain is free. A domain is a host name: `example.com` and `www.example.com` are two of them. The images and scripts of a page, and the end of a redirection to another domain, do not count. `0` for no limit. |
 | `waitForPageLoadTimeout` | `30000` | Maximum time to load a page. |
@@ -126,6 +126,7 @@ The hosts are also checked at the end of a redirection: a page that leads to a r
 | `authorizedLinksExtensions` | `["html", "html5", "htm", "php", "php3"]` | Accepted file extensions, without their dot, compared without case. The extension is what follows the last dot of the path, so `/wiki/Node.js` is refused by default. A path without extension, or that ends with a number such as `/v1.2`, is always accepted. |
 | `mergeAuthorizedLinksExtensions` | `true` | Add your list to the default one. |
 | `maxUrlLength` | `800` | Maximum length of a URL. |
+| `maxLinksPerPage` | `5000` | Maximum number of links stored per page, at most 10000. The log says so when a page has more: the first ones are kept. |
 | `crawlInvisibleLink` | `false` | Also follow the links that the page does not display. |
 | `crawlPrivateHosts` | `false` | Also follow the links to a private host: a local address, a name without a dot such as `localhost`, or a name in `.localhost`, `.local`, `.internal` or `.home.arpa`. The hosts of `start` are always accepted. |
 
@@ -290,7 +291,7 @@ They extend [`CrawlerPlugin`](src/lib/CrawlerPlugin.ts), whose types are the ref
 | `match(page, config, url)` | The page is loaded. `page` is the [Puppeteer page](https://pptr.dev/), `config` the whole configuration, `url` the URL of the stored page. | `{ match, matchTags }`: `match` is `true` if the page matches, and `matchTags` is an array of strings to store with it. The page matches if one plugin or one selector says so. A returned `true` is ignored. |
 | `onPageIsFetched(pageData)` | The page is read, and nothing is stored yet. Not called for a page that failed or was skipped. `pageData` is the page as the crawler took it, its current try included in `nbTries`, with the new `httpStatus`, `blocked`, `match`, `matchTags`, `language` and `links`. | Ignored. |
 | `setNewLink(previousDiscoveredPages)` | Before the choice of the next page, but not for the first one if `start` or a stored page is available. `previousDiscoveredPages` holds the stored pages that the last page links to. It is empty if the last page was not read. | The full URL of the next page, or `null`. A page already crawled is crawled again: the plugin has to remember what it has returned. A page that waits for its next try, is given up, or is taken by another crawler, is ignored, and the log says why. If several plugins return a URL, only one is used. |
-| `onNewLink(newPage)` | The next page is chosen. `newPage` is the stored page, or `null` if there is none left. | Ignored. |
+| `onNewLink(newPage)` | The next page is chosen. `newPage` is the stored page, or `null` if there is none left: the hook is then called again once there is one. | Ignored. |
 | `onStop()` | The crawler stops, and its browser is still open. The process is killed after `crawlerProcessExitWait`, 2 seconds by default, even if `pluginTimeout` is longer. | Ignored. |
 
 A stored page has the fields listed in [Stored data](#stored-data), and `_id`. Each item of `links` is an object:
@@ -311,7 +312,7 @@ They extend [`ManagerPlugin`](src/lib/ManagerPlugin.ts), and run in the process 
 | `onInit()` | The database is checked, and no crawler is started yet. |
 | `onStart()` | The processes of the crawlers are started. |
 | `onStartCrawler(id, process)` | A crawler is started or replaced. `id` is its number, from 1, and `process` its Node.js [`ChildProcess`](https://nodejs.org/api/child_process.html). |
-| `onCrawlerUpdate(crawler)` | A crawler starts, or changes page or status. `crawler` holds `id`, `process`, `url` (`null` before the first page), `status` and `lastUpdate`, a timestamp in milliseconds. `status` is `initial`, `initialising`, `initialised`, `running`, `stopping` or `stopped`. |
+| `onCrawlerUpdate(crawler)` | A crawler starts, or changes page or status. `crawler` holds `id`, `process`, `url` (`null` before the first page), `status` and `lastUpdate`, a timestamp in milliseconds. `status` is `initial`, `initialising`, `initialised`, `running`, `waiting` (no page is left), `stopping` or `stopped`. While it waits, a crawler gives the same news every 2 seconds. |
 
 ## Search engines
 
@@ -429,7 +430,7 @@ A restart with the same database resumes the crawl with the pages left. To crawl
 | `page skipped: ...` | The link leads to a file to download, or to a refused host. |
 | `links to private hosts refused (option crawlPrivateHosts): ...` | Set this option to `true` if you want to follow them. |
 | `url of a plugin ignored: ...` | The URL returned by `setNewLink` is not loaded: its page waits for its next try, has no try left, or is taken by another crawler. |
-| `there is no page to crawl` | No page is left, or those left are waiting for a new try. The crawler exits, then starts again until it finds one. On a small site, this is the end of the crawl: stop webFinder. At the first run, it often means that `start` failed: correct the cause, then empty the database, or wait for the next try. |
+| `there is no page to crawl` | No page is left, or those left are waiting for a new try. The crawler looks for one again every 2 seconds. On a small site, this is the end of the crawl: stop webFinder. At the first run, it often means that `start` failed: correct the cause, then empty the database, or wait for the next try. |
 
 ## Run the image without Compose
 
@@ -509,7 +510,7 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 
 ## Known limits
 
-- With `loop`, webFinder never ends by itself. When no page is left, its crawlers exit and start again, with their browser, about every 2 seconds until they find one.
+- With `loop`, webFinder never ends by itself. When no page is left, its crawlers look for one every 2 seconds.
 - Only the `<a>` links of the main document are read, not those of iframes, shadow DOM or SVG. The selectors do not look in iframes and shadow DOM either.
 - The selectors are tested once, about 500 ms after the load. For content that comes later, write a plugin whose `match` waits for it, within `pluginTimeout`.
 - A page is given up about 85 hours after its first failure, even if the cause was an outage on your side.
@@ -518,7 +519,6 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 - A crawler that was killed keeps its page for about 4 minutes with the default options: `loopMaxTimeout`, `pluginTimeout`, `crawlerProcessExitWait`, twice `timeBetweenTwoFetch`, `timeBetweenTwoFetchPerDomain` for each crawler and each attempt of `maxErrorFetchPage`, and 1 second. It also leaves its Chromium profile, a few megabytes, in the `/tmp` of the container.
 - A private host is recognized by its name only: a public name that leads to a private address is crawled. `crawlPrivateHosts` covers the pages, not what they load: a page can make the browser send requests to a private host, with an image or a script for example. Run webFinder on a network where this does no harm.
 - A page that sends the browser elsewhere with a script is read where the browser is about 500 ms after the load, and stored under its own URL.
-- There is no limit to the number of links stored per page.
 - With more domains than `mongoSampleSize`, a choice of the next page looks at a part of them, and can miss the best page or find none.
 - A database filled by an older version of webFinder is not supported: drop its `pages` and `domains` collections first.
 - The headless image takes about 1.1 GB on disk.

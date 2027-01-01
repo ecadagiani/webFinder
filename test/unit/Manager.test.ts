@@ -323,4 +323,32 @@ describe('Manager and the silence of its crawlers', () => {
 
         assert.deepEqual(kill.mock.calls[0].arguments, ['SIGTERM']);
     });
+
+    it('should exit with 1 after it has stopped a hung crawler, even if this one ends well', async (t) => {
+        t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+        t.mock.method(console, 'log', () => {});
+        t.mock.method(console, 'error', () => {});
+        t.mock.method(Database, 'open', async () => buildDatabase());
+        const exit = t.mock.method(process, 'exit', () => {});
+        const child = buildChild({ kill: () => {} });
+        t.mock.method(childProcess, 'fork', () => child);
+        const manager = new Manager(
+            buildConfig({
+                loop: false,
+                nbCrawler: 1,
+                loopMaxTimeout: 3000,
+                timeBetweenTwoFetch: 0,
+                timeBetweenTwoFetchPerDomain: 0,
+            }),
+        );
+        await manager.init();
+        await manager.start();
+        t.mock.timers.tick(4000);
+
+        Object.assign(child, { exitCode: 0 });
+        child.emit('exit', 0, null);
+        await delay(0);
+
+        assert.deepEqual(exit.mock.calls[0].arguments, [1]);
+    });
 });

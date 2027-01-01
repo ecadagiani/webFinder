@@ -11,6 +11,8 @@ type Rule = [expected: string, isValid: (value: unknown) => boolean];
 
 // Above it, the timers of Node.js end at once. The margin is for the code that adds a second to a duration.
 const MAX_DURATION = 2 ** 31 - 1 - 1000;
+// A request to MongoDB holds the urls of all the links of a page, and is limited to 16 MB
+const MAX_LINKS = 10000;
 
 const isFiniteNumber = (value: unknown): value is number =>
     Number.isFinite(value);
@@ -70,6 +72,10 @@ const rules: Record<Exclude<keyof UserConfig, OptionWithoutRule>, Rule> = {
     maxErrorGetNewLink: positiveInteger,
     mongoSampleSize: positiveInteger,
     maxUrlLength: positiveInteger,
+    maxLinksPerPage: [
+        `an integer from 1 to ${MAX_LINKS}`,
+        (value) => isPositiveInteger(value) && value <= MAX_LINKS,
+    ],
     timeBetweenTwoFetch: duration,
     timeBetweenTwoFetchPerDomain: duration,
     crawlerProcessExitWait: duration,

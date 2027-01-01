@@ -32,6 +32,8 @@ export type CrawlerStatus =
     | 'initialising'
     | 'initialised'
     | 'running'
+    /** no page is left: it looks for one again and again */
+    | 'waiting'
     | 'stopping'
     | 'stopped';
 
@@ -55,6 +57,7 @@ interface PlainOptions {
     maxErrorFetchPage: number;
     maxErrorGetNewLink: number;
     maxUrlLength: number;
+    maxLinksPerPage: number;
     /** null to keep the same browser */
     browserMaxPages: number | null;
     crawlInvisibleLink: boolean;

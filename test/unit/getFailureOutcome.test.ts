@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { getFailureOutcome } from '../../src/Crawler/getFailureOutcome.ts';
 import { NavigationError } from '../../src/Crawler/NavigationError.ts';
+import { StorageError } from '../../src/Crawler/StorageError.ts';
 
 describe('getFailureOutcome', () => {
     it('should skip a download', () => {
@@ -57,6 +58,15 @@ describe('getFailureOutcome', () => {
         );
 
         assert.equal(outcome, 'retry');
+    });
+
+    it('should not load a page again at once when the database has failed', () => {
+        const outcome = getFailureOutcome(
+            new StorageError('connection lost'),
+            true,
+        );
+
+        assert.equal(outcome, 'postpone');
     });
 
     it('should accept a page that throws null', () => {

@@ -467,6 +467,13 @@ describe('checkConfig', () => {
             /The option "interestTagDefaultImpact" must be a number/,
         );
     });
+
+    it('should reject a maxLinksPerPage of 0', () => {
+        assert.throws(
+            () => checkConfig({ maxLinksPerPage: 0 }),
+            /The option "maxLinksPerPage" must be/,
+        );
+    });
 });
 
 describe('checkRequiredOptions', () => {
