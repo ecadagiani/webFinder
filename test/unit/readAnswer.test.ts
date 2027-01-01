@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { readAnswer } from '../../src/Crawler/readAnswer.ts';
+import { isTemporaryStatus, readAnswer } from '../../src/Crawler/readAnswer.ts';
 
 describe('readAnswer', () => {
     it('should accept a page that is only missing', () => {
@@ -14,6 +14,12 @@ describe('readAnswer', () => {
         const answer = readAnswer({ status: () => 429, headers: () => ({}) });
 
         assert.deepEqual(answer, { httpStatus: 429, blocked: true });
+    });
+
+    it('should find a refusal in a status that no standard defines', () => {
+        const answer = readAnswer({ status: () => 999, headers: () => ({}) });
+
+        assert.deepEqual(answer, { httpStatus: 999, blocked: true });
     });
 
     it('should find a check of the visitor by Cloudflare', () => {
@@ -30,5 +36,27 @@ describe('readAnswer', () => {
             httpStatus: null,
             blocked: false,
         });
+    });
+});
+
+describe('isTemporaryStatus', () => {
+    it('should accept 429', () => {
+        assert.equal(isTemporaryStatus(429), true);
+    });
+
+    it('should accept 500', () => {
+        assert.equal(isTemporaryStatus(500), true);
+    });
+
+    it('should refuse 999, with which a site refuses the crawler', () => {
+        assert.equal(isTemporaryStatus(999), false);
+    });
+
+    it('should refuse 404', () => {
+        assert.equal(isTemporaryStatus(404), false);
+    });
+
+    it('should refuse a page without answer', () => {
+        assert.equal(isTemporaryStatus(null), false);
     });
 });

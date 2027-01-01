@@ -17,7 +17,7 @@ describe('Hung crawlers', () => {
 
     it('should stop and replace the crawlers that give no news', async () => {
         await stack.waitFor('request of each crawler', async () => {
-            const requests = await stack.getRequests();
+            const requests = await stack.getRequestedUrls();
             return stuckUrls.every((url) => requests.includes(url));
         });
         // the second crawler cannot even answer the signal of the manager
@@ -36,7 +36,7 @@ describe('Hung crawlers', () => {
         assert.ok(!logs.includes('crawler 1 does not stop'));
         assert.ok(logs.includes('crawler 2 does not stop: kill it'));
         assert.ok(logs.includes('crawler 2 exit (SIGKILL)'));
-        assert.deepEqual((await stack.getRequests()).sort(), [
+        assert.deepEqual((await stack.getRequestedUrls()).sort(), [
             ...[stuckUrls[0], stuckUrls[0]],
             ...[stuckUrls[1], stuckUrls[1]],
         ]);

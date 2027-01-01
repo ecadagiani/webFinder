@@ -54,9 +54,7 @@ describe('getUrlParts', () => {
             {
                 uriScheme: 'https',
                 extension: 'html',
-                pathname: '/a/page.html',
                 hostname: 'blog.example.com',
-                port: '8080',
             },
         );
     });

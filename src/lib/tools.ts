@@ -46,27 +46,19 @@ function getExtension(pathname: string) {
  * @return null if the url is invalid
  */
 export function getUrlParts(url: string) {
-    let parsedUrl: URL;
-    try {
-        parsedUrl = new URL(url);
-    } catch {
-        return null;
-    }
+    const parsedUrl = URL.parse(url);
+    if (!parsedUrl) return null;
 
-    const { protocol, hostname, pathname, port } = parsedUrl;
+    const { protocol, hostname, pathname } = parsedUrl;
     return {
-        uriScheme: /[\w-]+/.exec(protocol)?.[0],
+        uriScheme: protocol.slice(0, -1), // without its colon
         extension: getExtension(pathname),
-        pathname,
         hostname,
-        port,
     };
 }
 
 export function getDomain(url: string) {
-    const urlParts = getUrlParts(url);
-    if (!urlParts) return null;
-    return urlParts.hostname;
+    return URL.parse(url)?.hostname ?? null;
 }
 
 /**

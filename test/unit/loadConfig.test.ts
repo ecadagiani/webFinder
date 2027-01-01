@@ -47,7 +47,7 @@ describe('loadConfig', () => {
         );
     });
 
-    it('should return a valid configuration', (t) => {
+    it('should complete a valid configuration with the default one', (t) => {
         t.mock.method(
             fs,
             'readFileSync',
@@ -59,6 +59,7 @@ describe('loadConfig', () => {
 
         assert.equal(config.start, 'https://a.com/');
         assert.equal(config.nbCrawler, 2);
-        assert.equal(config.mongo?.host, 'mongo');
+        assert.equal(config.mongo.host, 'mongo');
+        assert.equal(config.loop, true);
     });
 });

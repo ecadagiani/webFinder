@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { calculInterestScore } from '../../src/Crawler/calculInterest.ts';
+import { getInterestScore } from '../../src/Crawler/getInterestScore.ts';
 
-type ScoreConfig = Parameters<typeof calculInterestScore>[4];
+type ScoreConfig = Parameters<typeof getInterestScore>[2];
 
 // default config: nothing changes the score
 const buildConfig = (fields: Partial<ScoreConfig>): ScoreConfig => ({
@@ -18,7 +18,7 @@ const buildConfig = (fields: Partial<ScoreConfig>): ScoreConfig => ({
     ...fields,
 });
 
-describe('calculInterestScore', () => {
+describe('getInterestScore', () => {
     it('should add the impact of an interesting language', () => {
         const config = buildConfig({
             interestLanguage: ['en'],
@@ -26,10 +26,8 @@ describe('calculInterestScore', () => {
             uninterestLanguageImpact: -10,
         });
 
-        const score = calculInterestScore(
-            'https://example.com/',
-            'example.com',
-            [],
+        const score = getInterestScore(
+            { href: 'https://example.com/', texts: [] },
             'en',
             config,
         );
@@ -44,10 +42,8 @@ describe('calculInterestScore', () => {
             uninterestLanguageImpact: -10,
         });
 
-        const score = calculInterestScore(
-            'https://example.com/',
-            'example.com',
-            [],
+        const score = getInterestScore(
+            { href: 'https://example.com/', texts: [] },
             'fr',
             config,
         );
@@ -61,10 +57,11 @@ describe('calculInterestScore', () => {
             uninterestingTag: [{ tag: 'login', impact: -2 }],
         });
 
-        const score = calculInterestScore(
-            'https://example.com/',
-            'example.com',
-            ['React docs', 'react login', 'home'],
+        const score = getInterestScore(
+            {
+                href: 'https://example.com/',
+                texts: ['React docs', 'react login', 'home'],
+            },
             'en',
             config,
         );
@@ -81,10 +78,8 @@ describe('calculInterestScore', () => {
             uninterestingTagUrl: [{ tag: 'admin', impact: -3 }],
         });
 
-        const score = calculInterestScore(
-            'https://example.com/docs/admin',
-            'example.com',
-            [],
+        const score = getInterestScore(
+            { href: 'https://example.com/docs/admin', texts: [] },
             'en',
             config,
         );
@@ -96,10 +91,8 @@ describe('calculInterestScore', () => {
         t.mock.method(Math, 'random', () => 0.999);
         const config = buildConfig({ interestRandRange: { min: 0, max: 10 } });
 
-        const score = calculInterestScore(
-            'https://example.com/',
-            'example.com',
-            [],
+        const score = getInterestScore(
+            { href: 'https://example.com/', texts: [] },
             'en',
             config,
         );
@@ -114,10 +107,8 @@ describe('calculInterestScore', () => {
             uninterestLanguageImpact: -10,
         });
 
-        const score = calculInterestScore(
-            'https://example.com/',
-            'example.com',
-            [],
+        const score = getInterestScore(
+            { href: 'https://example.com/', texts: [] },
             'en-US',
             config,
         );
@@ -132,11 +123,9 @@ describe('calculInterestScore', () => {
             uninterestLanguageImpact: -10,
         });
 
-        const score = calculInterestScore(
-            'https://example.com/',
-            'example.com',
-            [],
-            undefined,
+        const score = getInterestScore(
+            { href: 'https://example.com/', texts: [] },
+            null,
             config,
         );
 
@@ -150,10 +139,8 @@ describe('calculInterestScore', () => {
             uninterestLanguageImpact: -10,
         });
 
-        const score = calculInterestScore(
-            'https://example.com/',
-            'example.com',
-            [],
+        const score = getInterestScore(
+            { href: 'https://example.com/', texts: [] },
             'en',
             config,
         );

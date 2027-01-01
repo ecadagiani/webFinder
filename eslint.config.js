@@ -30,7 +30,12 @@ export default [
     },
     {
         // page.evaluate callbacks run in the browser
-        files: ['src/Crawler/CrawlerFetchPage.ts', 'example/Plugin.js'],
+        files: [
+            'src/Crawler/links.ts',
+            'src/Crawler/PageFetcher.ts',
+            'src/Crawler/searchSelectors.ts',
+            'example/Plugin.js',
+        ],
         languageOptions: { globals: globals.browser },
     },
     {

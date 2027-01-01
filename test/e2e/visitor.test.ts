@@ -12,7 +12,7 @@ describe('Crawl of a site that looks at its visitor', () => {
 
     before(async () => {
         const requests = await stack.waitFor('signs', async () => {
-            const received = await stack.getRequestDetails();
+            const received = await stack.getRequests();
             return received.length > 1 && received;
         });
         [page] = requests;

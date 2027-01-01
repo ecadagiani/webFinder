@@ -29,7 +29,7 @@ describe('Crawl of a site by one crawler', () => {
     before(async () => {
         await stack.waitForEndOfCrawl();
         pages = await stack.getPages();
-        requests = await stack.getRequests();
+        requests = await stack.getRequestedUrls();
     });
 
     const mapPages = (
@@ -89,7 +89,7 @@ describe('Crawl of a site by one crawler', () => {
     });
 
     it('should ask for the pages in browserLanguage', async () => {
-        const [{ language }] = await stack.getRequestDetails();
+        const [{ language }] = await stack.getRequests();
 
         assert.match(language, /^fr-FR\b/);
     });

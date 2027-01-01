@@ -19,7 +19,7 @@ describe('Crawl that replaces its browser every 3 pages', () => {
     });
 
     it('should stay the same visitor for the site', async () => {
-        const [first, ...others] = await stack.getRequestDetails();
+        const [first, ...others] = await stack.getRequests();
 
         assert.equal(first.cookie, undefined);
         assert.ok(others.every(({ cookie }) => cookie === 'visitor=1'));

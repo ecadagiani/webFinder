@@ -18,7 +18,7 @@ export async function assertResumedCrawl(
     await stack.waitForEndOfCrawl();
 
     assert.equal((await stack.getFetchedUrls()).length, NB_PAGES);
-    const requests = await stack.getRequests();
+    const requests = await stack.getRequestedUrls();
     fetchedBefore.forEach((url) =>
         assert.equal(
             requests.filter((request) => request === url).length,

@@ -18,13 +18,13 @@ describe('Several crawlers', () => {
     it('should share the pages without fetching one twice', async () => {
         await stack.waitForEndOfCrawl();
 
-        const requests = await stack.getRequests();
+        const requests = await stack.getRequestedUrls();
         assert.equal(requests.length, NB_PAGES);
         assert.equal(new Set(requests).size, NB_PAGES);
         assert.equal((await stack.getFetchedUrls()).length, NB_PAGES);
         const logs = await stack.getLogs();
         [1, 2, 3].forEach((id) =>
-            assert.ok(logs.includes(`Crawler ${id}:  http://many.test/`)),
+            assert.ok(logs.includes(`Crawler ${id}: http://many.test/`)),
         );
     });
 });

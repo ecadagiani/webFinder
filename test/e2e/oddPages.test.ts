@@ -33,7 +33,7 @@ describe('Odd pages', () => {
     before(async () => {
         await stack.waitForEndOfCrawl();
         pages = await stack.getPages();
-        requests = await stack.getRequestDetails();
+        requests = await stack.getRequests();
         logs = await stack.getLogs();
     });
 
@@ -44,14 +44,17 @@ describe('Odd pages', () => {
     };
     const getRequestsOf = (url: string) =>
         requests.filter((request) => request.url === url);
-    const isFetched = { fetched: true, error: false };
+    const fetchedState = { fetched: true, error: false };
 
     describe('Scripts of the page', () => {
         it('should read a page that opens an alert while it loads', () => {
-            assert.deepEqual(getState('http://odd.test/alert.html'), isFetched);
+            assert.deepEqual(
+                getState('http://odd.test/alert.html'),
+                fetchedState,
+            );
             assert.deepEqual(
                 getState('http://odd.test/after-alert.html'),
-                isFetched,
+                fetchedState,
             );
         });
 
@@ -68,7 +71,10 @@ describe('Odd pages', () => {
         });
 
         it('should close the windows that a page opens', () => {
-            assert.deepEqual(getState('http://odd.test/popup.html'), isFetched);
+            assert.deepEqual(
+                getState('http://odd.test/popup.html'),
+                fetchedState,
+            );
             // sent by the window 1.5 seconds after its load
             assert.deepEqual(getRequestsOf('http://odd.test/still-open'), []);
         });
@@ -76,7 +82,7 @@ describe('Odd pages', () => {
         it('should close a window whose script never ends', () => {
             const url = 'http://odd.test/popup-endless.html';
 
-            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getState(url), fetchedState);
             assert.equal(
                 getRequestsOf('http://blocking.test/endless-window.html')
                     .length,
@@ -100,21 +106,21 @@ describe('Odd pages', () => {
         it('should read the next page when a page refreshes itself', () => {
             const url = 'http://odd.test/slow-after-refresh';
 
-            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getState(url), fetchedState);
             assert.deepEqual(getPage(url).matchTags, ['slow']);
         });
 
         it('should read the next page when a page navigates as it is left', () => {
             const url = 'http://odd.test/slow-after-return';
 
-            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getState(url), fetchedState);
             assert.deepEqual(getPage(url).matchTags, ['slow']);
         });
 
         it('should read nothing from an excluded domain reached by a script', () => {
             const url = 'http://odd.test/late-excluded.html';
 
-            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getState(url), fetchedState);
             assert.deepEqual(getPage(url).matchTags, []);
             assert.match(
                 logs,
@@ -125,7 +131,7 @@ describe('Odd pages', () => {
         it('should not match the error page of Chromium reached by a script', () => {
             const url = 'http://odd.test/late-unknown.html';
 
-            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getState(url), fetchedState);
             assert.deepEqual(getPage(url).matchTags, []);
         });
 
@@ -157,24 +163,27 @@ describe('Odd pages', () => {
         it('should read a page that holds a link in SVG', () => {
             assert.deepEqual(
                 getState('http://odd.test/svg-link.html'),
-                isFetched,
+                fetchedState,
             );
             assert.deepEqual(
                 getState('http://odd.test/beside-svg.html'),
-                isFetched,
+                fetchedState,
             );
         });
 
         it('should follow the links that a visitor can see', () => {
-            assert.deepEqual(getState('http://odd.test/fixed.html'), isFetched);
+            assert.deepEqual(
+                getState('http://odd.test/fixed.html'),
+                fetchedState,
+            );
             assert.equal(getPage('http://odd.test/invisible.html'), undefined);
         });
 
         it('should read a document without body', () => {
-            assert.deepEqual(getState('http://odd.test/drawing'), isFetched);
+            assert.deepEqual(getState('http://odd.test/drawing'), fetchedState);
             assert.deepEqual(
                 getState('http://odd.test/frames.html'),
-                isFetched,
+                fetchedState,
             );
         });
 
@@ -196,7 +205,7 @@ describe('Odd pages', () => {
             const url = 'http://odd.test/moved';
             const { matchTags, language } = getPage(url);
 
-            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getState(url), fetchedState);
             assert.deepEqual(matchTags, []);
             assert.equal(language ?? null, null);
             assert.equal(
@@ -227,7 +236,10 @@ describe('Odd pages', () => {
         });
 
         it('should skip a page redirected to an excluded domain that answers with 503', () => {
-            assert.deepEqual(getState('http://odd.test/moved-busy'), isFetched);
+            assert.deepEqual(
+                getState('http://odd.test/moved-busy'),
+                fetchedState,
+            );
         });
 
         it('should put off a page answered with 503', () => {
@@ -248,7 +260,7 @@ describe('Odd pages', () => {
         });
 
         it('should store a page answered with 410 like any other', () => {
-            assert.deepEqual(getState('http://odd.test/gone'), isFetched);
+            assert.deepEqual(getState('http://odd.test/gone'), fetchedState);
         });
 
         it('should not match the error page of Chromium', () => {
@@ -260,7 +272,7 @@ describe('Odd pages', () => {
         it('should try again a page that does not answer, at last in a new browser', () => {
             const url = 'http://hang.test/stuck-twice.html';
 
-            assert.deepEqual(getState(url), isFetched);
+            assert.deepEqual(getState(url), fetchedState);
             assert.deepEqual(
                 getRequestsOf(url).map(({ cookie }) => cookie),
                 // the cookie was set by the previous page: a new browser does not have it

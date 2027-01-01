@@ -33,7 +33,7 @@ describe('Plugins', () => {
     const getCalls = (owner: string): HookCall[] =>
         logs
             .split('\n')
-            .map((line) => line.split(`${owner} - Plugin:  `)[1])
+            .map((line) => line.split(`${owner} - Plugin: `)[1])
             .filter(Boolean)
             .map((call) => {
                 const [hook, ...params] = call.split(' ');
@@ -60,7 +60,7 @@ describe('Plugins', () => {
     });
 
     it('should crawl the page given by setNewLink, that no link reaches', async () => {
-        assert.deepEqual(await stack.getRequests(), [
+        assert.deepEqual(await stack.getRequestedUrls(), [
             'http://plugin.test/',
             'http://plugin.test/unlinked.html',
             'http://plugin.test/visible.html',
@@ -99,19 +99,11 @@ describe('Plugins', () => {
 
     it('should call the hooks of the crawler in the order of the crawl', () => {
         const calls = getCalls('Crawler 1');
-        // the search engine follows, once no page is left
-        const endOfSite = calls.findIndex(
-            ({ hook, params }) =>
-                hook === 'onNewLink' &&
-                !params.url?.startsWith('http://plugin.test/'),
-        );
 
         assert.deepEqual(
-            calls
-                .slice(0, endOfSite)
-                .map(({ hook, params }) =>
-                    [hook, params.url ?? params.urls].flat().join(' ').trim(),
-                ),
+            calls.map(({ hook, params }) =>
+                [hook, params.url ?? params.urls].flat().join(' ').trim(),
+            ),
             [
                 'onInit',
                 'onStart',
@@ -129,12 +121,9 @@ describe('Plugins', () => {
                 'match http://plugin.test/visible.html',
                 'onPageIsFetched http://plugin.test/visible.html',
                 'setNewLink http://plugin.test/',
+                'onNewLink', // no page is left
+                'onStop',
             ],
-        );
-        assert.equal(
-            calls.slice(endOfSite).filter(({ hook }) => hook === 'onStop')
-                .length,
-            1,
         );
     });
 
@@ -150,7 +139,7 @@ describe('Plugins', () => {
     });
 
     it('should wait timeBetweenTwoFetch between two pages', async () => {
-        const times = (await stack.getRequestDetails()).map(({ time }) => time);
+        const times = (await stack.getRequests()).map(({ time }) => time);
 
         // counted by the crawler from the start of a page, a little before its request
         const margin = 200;

@@ -5,11 +5,9 @@ import { loadConfig } from './lib/loadConfig.ts';
 const ORPHAN_EXIT_DELAY = 5000;
 
 async function startCrawler() {
-    const args = process.argv.slice(2);
-    if (args.length < 1) {
-        throw new Error('invalid number of args');
-    }
-    const id = Number(args[0]);
+    const id = Number(process.argv[2]);
+    if (!Number.isInteger(id))
+        throw new Error('the number of the crawler is missing');
 
     const crawler = new Crawler(loadConfig(), id);
     const stop = async (exitCode: number) => {
@@ -31,8 +29,8 @@ async function startCrawler() {
         // once the crawler is stopping, its work in progress is expected to fail
         if (!crawler.isStopping) {
             // on one line: the message can come from a crawled page
-            crawler.logError(
-                'The crawler failed: ',
+            crawler.logger.error(
+                'The crawler failed:',
                 getErrorText((err as Error | null)?.stack ?? err),
             );
             await stop(1);
