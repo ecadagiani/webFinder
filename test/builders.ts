@@ -1,7 +1,10 @@
 import { Types } from 'mongoose';
 
 import { defaultConfig } from '../src/constants/defaultConfig.ts';
+import type { CrawlerContext } from '../src/Crawler/CrawlerContext.ts';
 import { initConfig } from '../src/lib/initConfig.ts';
+import { Logger } from '../src/lib/Logger.ts';
+import { PluginRunner } from '../src/lib/PluginRunner.ts';
 import type { ClaimedPage, UserConfig } from '../src/types.ts';
 
 /**
@@ -43,6 +46,19 @@ export function buildPage(fields: Partial<ClaimedPage> = {}): ClaimedPage {
 }
 
 /**
- * A crawler whose browser, database or methods are replaced by those of a test, which are simpler
+ * What the parts of a crawler share, without browser, database or plugin
  */
-export type TestCrawler = any;
+export function buildContext(
+    fields: Partial<CrawlerContext> = {},
+): CrawlerContext {
+    const logger = new Logger('Test');
+    return {
+        config: buildConfig(),
+        logger,
+        browser: fake({}),
+        database: fake({}),
+        plugins: new PluginRunner(buildConfig(), logger),
+        stopSignal: new AbortController().signal,
+        ...fields,
+    };
+}

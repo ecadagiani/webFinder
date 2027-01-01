@@ -7,6 +7,7 @@ import type {
     Match,
     Page,
 } from '../types.ts';
+import { Logger } from './Logger.ts';
 
 type Result<T> = T | Promise<T>;
 
@@ -14,48 +15,45 @@ type Result<T> = T | Promise<T>;
  * Base class of the plugins of the crawlers. Every hook is optional.
  */
 export class CrawlerPlugin {
-    __crawler: Crawler;
+    /** this.crawler.page is the Puppeteer page of the current tab */
+    readonly crawler: Crawler;
 
     constructor(crawler: Crawler) {
-        this.__crawler = crawler;
+        this.crawler = crawler;
         this.log = this.log.bind(this);
     }
 
     log(...texts: unknown[]) {
-        const date = new Date();
-        console.log(
-            `[${date.toISOString()}] Crawler ${this.__crawler.id} - Plugin: `,
-            ...texts,
-        );
+        new Logger(`Crawler ${this.crawler.id} - Plugin`).info(...texts);
     }
 
     /**
-     * After the crawler is initialized
+     * Once the browser and the database are ready
      */
     onInit(): Result<void> {}
 
     /**
-     * Before the crawler start
+     * Before the first page
      */
     onStart(): Result<void> {}
 
     /**
-     * When crawler stop
+     * When the crawler stops. Its browser is still open.
      */
     onStop(): Result<void> {}
 
     /**
-     * Before a page was fetched
-     * @param page - the page of the database
+     * Before each attempt to load a page, in a new blank tab
+     * @param page - the page of the database, not the tab
      */
     onFetchPage(page: ClaimedPage): Result<void> {}
 
     /**
-     * To force the match of an page
-     * @param page - The pupeeter page instance
-     * @param config - The config (config.json, merged into the default one)
-     * @param url - The page url
-     * @return the page matches if one or more plugins return match: true in this object. A returned true is ignored.
+     * Tells whether a page that has just been loaded matches
+     * @param page - the Puppeteer page
+     * @param config - the whole configuration: config.json, completed by the default one
+     * @param url - the url of the page of the database
+     * @return the page matches if at least one plugin or one selector says so. A returned true is ignored.
      */
     match(
         page: BrowserPage,
@@ -66,25 +64,25 @@ export class CrawlerPlugin {
     }
 
     /**
-     * After an page was fetched
-     * @param pageData - the page as it was in the database, with the httpStatus and blocked of the new answer, and the match, matchTags, language and links that were found in it
+     * Once a page is read, and before anything is stored
+     * @param pageData - the page as it was claimed, with the httpStatus and blocked of the new answer, and the match, matchTags, language and links that were found in it
      */
     onPageIsFetched(pageData: FetchedPage): Result<void> {}
 
     /**
-     * Before recover the new link. You can return a new url to fetch
-     * PS: If you have multiple plugin with multiple 'setNewLink', i can't predict which plugin will be selected.
-     * A page that waits for its next try, that had 5 tries without success, or that another crawler holds, is ignored: the logs tell it.
-     * @param previousDiscoveredPages - the pages of the database linked by the previous crawled page
-     * @return the url of the futur page to fetch
+     * Before the choice of the next page: return a url to crawl it next.
+     * If several plugins return one, only one is used.
+     * A page that waits for its next try, that had 5 tries without success, or that another crawler holds, is ignored: the log says so.
+     * @param previousDiscoveredPages - the pages of the database that the last page links to
+     * @return the full url of the next page, or null
      */
     setNewLink(previousDiscoveredPages: Page[]): Result<string | null | void> {
         return null;
     }
 
     /**
-     * After recover the new link to fetch
-     * @param newPage - the next page to fetch, null if there is none left
+     * Once the next page is chosen
+     * @param newPage - null if there is none left
      */
     onNewLink(newPage: ClaimedPage | null): Result<void> {}
 }

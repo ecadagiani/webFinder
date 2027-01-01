@@ -21,7 +21,7 @@ describe('Crawl that ends with a search on SearXNG', () => {
     });
 
     it('should crawl the results, then ask for the next page of results', async () => {
-        assert.deepEqual(await stack.getRequests(), [
+        assert.deepEqual(await stack.getRequestedUrls(), [
             'http://search.test/',
             'http://search.test/search?q=web+crawler&format=json&pageno=1&language=all&categories=general',
             'http://beta.test/about.html',

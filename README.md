@@ -275,7 +275,7 @@ In JavaScript, write the same file without the types, as `PluginWebhook.mjs`. In
 - A plugin that fails to load is logged and left out.
 - `this.log(...texts)` writes to the log, with the date, and the number of the crawler for a crawler plugin.
 - Each page is loaded in a new tab, and every other tab is closed before, including those that a plugin has opened. Cookies are kept.
-- The constructor of a crawler plugin receives the crawler, and keeps it in `this.__crawler`. `this.__crawler.page` is the Puppeteer page of the current tab. Set up the tab (user agent, headers, viewport, request interception) in `onFetchPage`: what `onInit` or `onStart` set on it is lost before the first page.
+- The constructor of a crawler plugin receives the crawler, and keeps it in `this.crawler`. `this.crawler.page` is the Puppeteer page of the current tab. Set up the tab (user agent, headers, viewport, request interception) in `onFetchPage`: what `onInit` or `onStart` set on it is lost before the first page.
 - A plugin can use [`lodash`](https://lodash.com/docs) and the native `fetch`.
 
 ### Crawler plugins
@@ -288,7 +288,7 @@ They extend [`CrawlerPlugin`](src/lib/CrawlerPlugin.ts), whose types are the ref
 | `onStart()` | Before the first page. | Ignored. |
 | `onFetchPage(page)` | Before each attempt to load a page, in a new blank tab. `page` is the stored page, not the tab. | Ignored. |
 | `match(page, config, url)` | The page is loaded. `page` is the [Puppeteer page](https://pptr.dev/), `config` the whole configuration, `url` the URL of the stored page. | `{ match, matchTags }`: `match` is `true` if the page matches, and `matchTags` is an array of strings to store with it. The page matches if one plugin or one selector says so. A returned `true` is ignored. |
-| `onPageIsFetched(pageData)` | The page is read, and nothing is stored yet. Not called for a page that failed or was skipped. `pageData` is the stored page as it was before, with the new `httpStatus`, `blocked`, `match`, `matchTags`, `language` and `links`. | Ignored. |
+| `onPageIsFetched(pageData)` | The page is read, and nothing is stored yet. Not called for a page that failed or was skipped. `pageData` is the page as the crawler took it, its current try included in `nbTries`, with the new `httpStatus`, `blocked`, `match`, `matchTags`, `language` and `links`. | Ignored. |
 | `setNewLink(previousDiscoveredPages)` | Before the choice of the next page, but not for the first one if `start` or a stored page is available. `previousDiscoveredPages` holds the stored pages that the last page links to. It is empty if the last page was not read. | The full URL of the next page, or `null`. A page already crawled is crawled again: the plugin has to remember what it has returned. A page that waits for its next try, is given up, or is taken by another crawler, is ignored, and the log says why. If several plugins return a URL, only one is used. |
 | `onNewLink(newPage)` | The next page is chosen. `newPage` is the stored page, or `null` if there is none left. | Ignored. |
 | `onStop()` | The crawler stops, and its browser is still open. The process is killed after `crawlerProcessExitWait`, 2 seconds by default, even if `pluginTimeout` is longer. | Ignored. |
@@ -308,7 +308,7 @@ They extend [`ManagerPlugin`](src/lib/ManagerPlugin.ts), and run in the process 
 
 | Hook | When |
 | --- | --- |
-| `onInit()` | The database is ready, and no crawler is started yet. |
+| `onInit()` | The database is checked, and no crawler is started yet. |
 | `onStart()` | The processes of the crawlers are started. |
 | `onStartCrawler(id, process)` | A crawler is started or replaced. `id` is its number, from 1, and `process` its Node.js [`ChildProcess`](https://nodejs.org/api/child_process.html). |
 | `onCrawlerUpdate(crawler)` | A crawler starts, or changes page or status. `crawler` holds `id`, `process`, `url` (`null` before the first page), `status` and `lastUpdate`, a timestamp in milliseconds. `status` is `initial`, `initialising`, `initialised`, `running`, `stopping` or `stopped`. |
@@ -381,7 +381,7 @@ How to read the state of a page:
 | Failed, waiting for a new try | `fetched: false`, `error: true`, `nbTries` from 1 to 4 |
 | Given up | `fetched: false`, `error: true`, `nbTries: 5` |
 
-A page that answers 404, or any other 4xx status except 429, is read like any other: filter on `httpStatus` to tell it apart. This also holds for a page with `blocked: true`, whose content is the refusal of the site: add `blocked: false` to your filter if your selectors could match it. webFinder does not try to get around a refusal, such as a CAPTCHA, and does not detect the sites that send theirs with the status 200.
+A page that answers 404, or any other 4xx status except 429, is read like any other: filter on `httpStatus` to tell it apart. This also holds for most pages with `blocked: true`, whose content is the refusal of the site: add `blocked: false` to your filter if your selectors could match it. webFinder does not try to get around a refusal, such as a CAPTCHA, and does not detect the sites that send theirs with the status 200.
 
 To list the domains that block the crawler:
 
@@ -497,7 +497,8 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 | Path | Content |
 | --- | --- |
 | `src/app.ts`, `src/Manager.ts` | Entry point, and the manager that starts and watches the crawlers. |
-| `src/startCrawler.ts`, `src/Crawler/` | Entry point of a crawler process, and the crawl itself. |
+| `src/startCrawler.ts` | Entry point of a crawler process. |
+| `src/Crawler/Crawler.ts` | The loop of a crawler. It uses `PageFetcher.ts` to load and read a page, `PageChooser.ts` and `WebSearch.ts` to choose the next one, and `BrowserSession.ts` to drive Chromium. |
 | `src/mongo/Database.ts` | What the crawlers share: `PageStore.ts`, `DomainStore.ts`, `SearchStore.ts`, and `PageQueue.ts`, which gives each page to a single crawler. |
 | `src/lib/` | Configuration, base classes of the plugins, tools. |
 | `src/searchEngines/` | Search engines. |
@@ -509,13 +510,13 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 ## Known limits
 
 - With `loop`, webFinder never ends by itself. When no page is left, its crawlers exit and start again, with their browser, about every 2 seconds until they find one.
-- Only the `<a>` links of the main document are read, not those of iframes, shadow DOM or SVG. The selectors do not look there either.
+- Only the `<a>` links of the main document are read, not those of iframes, shadow DOM or SVG. The selectors do not look in iframes and shadow DOM either.
 - The selectors are tested once, about 500 ms after the load. For content that comes later, write a plugin whose `match` waits for it, within `pluginTimeout`.
 - A page is given up about 85 hours after its first failure, even if the cause was an outage on your side.
 - A page that hangs its crawler is tried again at once, up to 5 times, about 4 minutes each with the default `loopMaxTimeout`.
 - A site can lower the priority of another one for an hour, with many bad links to it.
 - A crawler that was killed keeps its page for about 4 minutes with the default options: `loopMaxTimeout`, `pluginTimeout`, `crawlerProcessExitWait`, twice `timeBetweenTwoFetch`, `timeBetweenTwoFetchPerDomain` for each crawler and each attempt of `maxErrorFetchPage`, and 1 second. It also leaves its Chromium profile, a few megabytes, in the `/tmp` of the container.
-- A private host is recognized by its name only: a public name that leads to a private address is crawled.
+- A private host is recognized by its name only: a public name that leads to a private address is crawled. `crawlPrivateHosts` covers the pages, not what they load: a page can make the browser send requests to a private host, with an image or a script for example. Run webFinder on a network where this does no harm.
 - A page that sends the browser elsewhere with a script is read where the browser is about 500 ms after the load, and stored under its own URL.
 - There is no limit to the number of links stored per page.
 - With more domains than `mongoSampleSize`, a choice of the next page looks at a part of them, and can miss the best page or find none.

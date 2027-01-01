@@ -3,17 +3,15 @@ import assert from 'node:assert/strict';
 
 import defaultConfig from '../../src/constants/defaultConfig.json' with { type: 'json' };
 import { initConfig } from '../../src/lib/initConfig.ts';
-import { calculInterestScore } from '../../src/Crawler/calculInterest.ts';
+import { getInterestScore } from '../../src/Crawler/getInterestScore.ts';
 
 describe('defaultConfig', () => {
     it('should give a neutral link the minimum score to be crawled', (t) => {
         t.mock.method(Math, 'random', () => 0);
         const config = initConfig({}, defaultConfig);
 
-        const score = calculInterestScore(
-            'https://example.com/page',
-            'example.com',
-            ['a page'],
+        const score = getInterestScore(
+            { href: 'https://example.com/page', texts: ['a page'] },
             'en',
             config,
         );
@@ -26,10 +24,8 @@ describe('defaultConfig', () => {
         t.mock.method(Math, 'random', () => 0);
         const config = initConfig({}, defaultConfig);
 
-        const score = calculInterestScore(
-            'https://example.com/wishlist?var=1&sort=2',
-            'example.com',
-            [],
+        const score = getInterestScore(
+            { href: 'https://example.com/wishlist?var=1&sort=2', texts: [] },
             'en',
             config,
         );

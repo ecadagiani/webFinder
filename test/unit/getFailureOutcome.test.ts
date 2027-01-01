@@ -1,18 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    getFailureOutcome,
-    isTemporaryStatus,
-} from '../../src/Crawler/getFailureOutcome.ts';
+import { getFailureOutcome } from '../../src/Crawler/getFailureOutcome.ts';
+import { NavigationError } from '../../src/Crawler/NavigationError.ts';
 
 describe('getFailureOutcome', () => {
     it('should skip a download', () => {
         const outcome = getFailureOutcome(
-            {
-                isNavigationError: true,
-                message: 'net::ERR_ABORTED at https://a.com/',
-            },
+            new NavigationError('net::ERR_ABORTED at https://a.com/'),
             true,
         );
 
@@ -21,10 +16,7 @@ describe('getFailureOutcome', () => {
 
     it('should postpone a page after an error of the network', () => {
         const outcome = getFailureOutcome(
-            {
-                isNavigationError: true,
-                message: 'net::ERR_CONNECTION_RESET at https://a.com/',
-            },
+            new NavigationError('net::ERR_CONNECTION_RESET at https://a.com/'),
             true,
         );
 
@@ -33,11 +25,7 @@ describe('getFailureOutcome', () => {
 
     it('should postpone a page answered with an error', () => {
         const outcome = getFailureOutcome(
-            {
-                isNavigationError: true,
-                message: 'HTTP status 503',
-                httpStatus: 503,
-            },
+            new NavigationError('HTTP status 503', { httpStatus: 503 }),
             true,
         );
 
@@ -46,10 +34,7 @@ describe('getFailureOutcome', () => {
 
     it('should retry at once a page that takes too long to load', () => {
         const outcome = getFailureOutcome(
-            {
-                isNavigationError: true,
-                message: 'Navigation timeout of 30000 ms exceeded',
-            },
+            new NavigationError('Navigation timeout of 30000 ms exceeded'),
             true,
         );
 
@@ -58,7 +43,7 @@ describe('getFailureOutcome', () => {
 
     it('should retry at once when the browser is lost', () => {
         const outcome = getFailureOutcome(
-            { isNavigationError: true, message: 'net::ERR_ABORTED' },
+            new NavigationError('net::ERR_ABORTED'),
             false,
         );
 
@@ -67,7 +52,7 @@ describe('getFailureOutcome', () => {
 
     it('should not take an error raised after the navigation for an unreachable page', () => {
         const outcome = getFailureOutcome(
-            { message: 'net::ERR_CONNECTION_REFUSED' },
+            new Error('net::ERR_CONNECTION_REFUSED'),
             true,
         );
 
@@ -76,23 +61,5 @@ describe('getFailureOutcome', () => {
 
     it('should accept a page that throws null', () => {
         assert.equal(getFailureOutcome(null, true), 'retry');
-    });
-});
-
-describe('isTemporaryStatus', () => {
-    it('should accept 429', () => {
-        assert.equal(isTemporaryStatus(429), true);
-    });
-
-    it('should accept 500', () => {
-        assert.equal(isTemporaryStatus(500), true);
-    });
-
-    it('should refuse 404', () => {
-        assert.equal(isTemporaryStatus(404), false);
-    });
-
-    it('should refuse a page without answer', () => {
-        assert.equal(isTemporaryStatus(null), false);
     });
 });

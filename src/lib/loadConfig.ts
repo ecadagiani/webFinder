@@ -1,22 +1,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import lodash from 'lodash';
-import type { UserConfig } from '../types.ts';
+import { defaultConfig } from '../constants/defaultConfig.ts';
+import type { Config, UserConfig } from '../types.ts';
 import { checkConfig, checkRequiredOptions } from './checkConfig.ts';
+import { initConfig } from './initConfig.ts';
 
 const { isPlainObject } = lodash;
 
 const configPath = path.join(import.meta.dirname, '..', '..', 'config.json');
 
 /**
- * Read the configuration of the user, and check it
+ * Read the configuration of the user, check it, and complete it with the default one
  * @throws {Error} with a message that tells the user what to do
  */
-export function loadConfig(filePath = configPath): UserConfig {
+export function loadConfig(filePath = configPath): Config {
     const userConfig = readUserConfig(filePath);
     checkConfig(userConfig);
     checkRequiredOptions(userConfig);
-    return userConfig;
+    return initConfig(userConfig, defaultConfig);
 }
 
 function readUserConfig(filePath: string): UserConfig {

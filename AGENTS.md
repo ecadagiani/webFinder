@@ -22,8 +22,9 @@ No test and no check loads a third-party site. Do not start `example/` or `npm r
 - A condition given to `#claim` must keep the limits of `getTriableCondition` on `nbTries` and `retryDate`, or a failing page is loaded in a loop. Only the searches have their own rule.
 - A claim must outlive the crawler that holds it. If a crawler can wait longer between a claim and its next message to the manager, count it in `src/mongo/getClaimDuration.ts`.
 - A crawler takes its turn on a domain with `reserveLoad`, which is atomic, just before each request for a page. A new way to load a page must do the same, or the site receives more than `timeBetweenTwoFetchPerDomain` allows.
-- `renewPage` gives a new tab to each attempt on a page, and closes all the others. Put a listener or a setting that every page needs in `initPage`, and do not keep `this.page` from one page to the next: the scripts of a page could otherwise act on the next one.
-- In `src/Crawler/Crawler*.ts`, a function that uses `this` works only once it is bound as a field of the class `Crawler`.
+- `renewTab` of `src/Crawler/BrowserSession.ts` gives a new tab to each attempt on a page, and closes all the others. Put a listener or a setting that every page needs in `#openTab`, and do not keep `browser.page` from one page to the next: the scripts of a page could otherwise act on the next one.
+- The parts of a crawler receive a `CrawlerContext`, and do not know the class `Crawler`. A failure once its `stopSignal` is aborted is the effect of the stop: do not store it on the page.
+- A callback of `page.evaluate` runs in the browser: it only sees its parameters, and ESLint only accepts `document` in the files that `eslint.config.js` lists.
 - A crawled page is hostile input: its scripts can throw any value, with any text. Pass what you catch through `src/lib/getErrorText.ts` before you log or store it, as the failure of a page does.
 - With `searchEngine`, the crawler queries this engine by itself when no stored page scores high enough. A local start URL is not enough to keep a test off the web: run it on a Docker network with `internal: true`, as `test/e2e/compose.yml` does.
 - Links to private hosts are refused, except to the hosts of `start`: a test site on `localhost`, or on a name without a dot, needs `crawlPrivateHosts`.

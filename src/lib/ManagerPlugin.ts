@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
 import type { CrawlerProcess, Manager } from '../Manager.ts';
+import { Logger } from './Logger.ts';
 
 type Result<T> = T | Promise<T>;
 
@@ -7,34 +8,35 @@ type Result<T> = T | Promise<T>;
  * Base class of the plugins of the manager. Every hook is optional.
  */
 export class ManagerPlugin {
-    __manager: Manager;
+    readonly manager: Manager;
 
     constructor(manager: Manager) {
-        this.__manager = manager;
+        this.manager = manager;
+        this.log = this.log.bind(this);
     }
 
     log(...texts: unknown[]) {
-        const date = new Date();
-        console.log(`[${date.toISOString()}] Manager - Plugin: `, ...texts);
+        new Logger('Manager - Plugin').info(...texts);
     }
 
     /**
-     * Before the crawlers start
+     * Once the database is checked, and before the crawlers start
      */
     onInit(): Result<void> {}
 
     /**
-     * Once the crawlers are started
+     * Once the processes of the crawlers are started
      */
     onStart(): Result<void> {}
 
     /**
-     * when crawler update
+     * When a crawler starts, or changes its page or its status
      */
     onCrawlerUpdate(crawler: CrawlerProcess): Result<void> {}
 
     /**
-     * when crawler start or restart
+     * When a crawler is started or replaced
+     * @param id - number of the crawler, from 1
      */
     onStartCrawler(id: number, process: ChildProcess): Result<void> {}
 }

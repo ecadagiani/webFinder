@@ -3,6 +3,7 @@ import type { Config } from '../types.ts';
 import { getExecutablePath } from './tools.ts';
 
 const MIN_PROTOCOL_TIMEOUT = 30000;
+const PROTOCOL_TIMEOUT_MARGIN = 1000;
 
 // The most common size of a desktop screen. Without a screen, Chromium says 800x600.
 const SCREEN = { width: 1920, height: 1080 };
@@ -56,9 +57,11 @@ export function getLaunchOptions(
         // Above the options that limit one command, such as a navigation: it would cut them.
         protocolTimeout: Math.max(
             MIN_PROTOCOL_TIMEOUT,
-            waitForPageLoadTimeout + 1000,
-            timeoutForBodyAppear + 1000,
-            pluginTimeout + 1000,
+            Math.max(
+                waitForPageLoadTimeout,
+                timeoutForBodyAppear,
+                pluginTimeout,
+            ) + PROTOCOL_TIMEOUT_MARGIN,
         ),
         // the pages take the size of the window: with a size of their own, they would be larger than it
         defaultViewport: null,

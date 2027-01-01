@@ -27,6 +27,14 @@ export interface RandRange {
     max: number;
 }
 
+export type CrawlerStatus =
+    | 'initial'
+    | 'initialising'
+    | 'initialised'
+    | 'running'
+    | 'stopping'
+    | 'stopped';
+
 export type DomainScoreFunction = (domain: string, nbFetch: number) => number;
 
 /** The options whose value is the same in the files and in the code */
@@ -206,6 +214,6 @@ export interface PageData extends Match {
     links: Link[];
 }
 
-/** Parameter of the onPageIsFetched hook: the page as it was stored before, with the new answer and what was found in it */
+/** Parameter of the onPageIsFetched hook: the page as it was claimed, with the new answer and what was found in it */
 export type FetchedPage = Omit<Page, keyof PageData> &
     Omit<PageData, 'links'> & { links: ScoredLink[] };

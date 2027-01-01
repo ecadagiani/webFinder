@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getCrawlerUpdate } from '../../src/lib/getCrawlerUpdate.ts';
+import { readCrawlerUpdate } from '../../src/lib/crawlerUpdate.ts';
 
-describe('getCrawlerUpdate', () => {
+describe('readCrawlerUpdate', () => {
     it('should return the update of a crawlerUpdate message', () => {
-        const update = getCrawlerUpdate({
+        const update = readCrawlerUpdate({
             type: 'crawlerUpdate',
             id: 1,
             status: 'running',
@@ -20,7 +20,7 @@ describe('getCrawlerUpdate', () => {
     });
 
     it('should return null for a message of node in watch mode', () => {
-        const update = getCrawlerUpdate({
+        const update = readCrawlerUpdate({
             'watch:require': ['/app/src/app.js'],
         });
 
@@ -28,7 +28,7 @@ describe('getCrawlerUpdate', () => {
     });
 
     it('should return null for a message of another type', () => {
-        const update = getCrawlerUpdate({ type: 'pluginStats', id: 1 });
+        const update = readCrawlerUpdate({ type: 'pluginStats', id: 1 });
 
         assert.equal(update, null);
     });

@@ -9,13 +9,10 @@ describe('Option loop: false', () => {
     });
 
     it('should crawl one page, then exit with the code 0', async () => {
-        const state = await stack.waitFor('exit of webFinder', async () => {
-            const { status, exitCode } = await stack.getExitState();
-            return status === 'exited' && { exitCode };
-        });
+        const exitCode = await stack.waitForExit();
 
-        assert.deepEqual(state, { exitCode: 0 });
-        assert.deepEqual(await stack.getRequests(), [
+        assert.equal(exitCode, 0);
+        assert.deepEqual(await stack.getRequestedUrls(), [
             'http://many.test/1.html',
         ]);
         assert.deepEqual(await stack.getFetchedUrls(), [
@@ -33,12 +30,9 @@ describe('Option throwError: true', () => {
     });
 
     it('should exit with the code 1 at the first error, and count the try of the page', async () => {
-        const state = await stack.waitFor('exit of webFinder', async () => {
-            const { status, exitCode } = await stack.getExitState();
-            return status === 'exited' && { exitCode };
-        });
+        const exitCode = await stack.waitForExit();
 
-        assert.deepEqual(state, { exitCode: 1 });
+        assert.equal(exitCode, 1);
         const { fetched, nbTries, claimedAt } = await stack.getPage(url);
         assert.deepEqual(
             { fetched, nbTries, claimedAt },
@@ -47,7 +41,7 @@ describe('Option throwError: true', () => {
         // the page throws a message of several lines
         assert.match(
             await stack.getLogs(),
-            /Crawler 1: {2}The crawler failed: .*page error \[2026-01-01\] forged line/,
+            /Crawler 1: The crawler failed: .*page error \[2026-01-01\] forged line/,
         );
     });
 });

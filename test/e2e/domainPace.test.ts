@@ -18,14 +18,14 @@ describe('Several crawlers on the same site', () => {
     it('should not send it two requests closer than timeBetweenTwoFetchPerDomain', async () => {
         await stack.waitForFetchedPages(10);
 
-        const times = (await stack.getRequestDetails()).map(({ time }) => time);
+        const times = (await stack.getRequests()).map(({ time }) => time);
         const gaps = times.slice(1).map((time, index) => time - times[index]);
         // the time to send a request is not always the same
         const margin = 200;
         assert.ok(Math.min(...gaps) > 700 - margin, gaps.join(', '));
         const logs = await stack.getLogs();
         [1, 2, 3].forEach((id) =>
-            assert.ok(logs.includes(`Crawler ${id}:  http://many.test/`)),
+            assert.ok(logs.includes(`Crawler ${id}: http://many.test/`)),
         );
     });
 });

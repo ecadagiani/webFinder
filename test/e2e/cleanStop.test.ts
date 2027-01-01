@@ -12,7 +12,7 @@ describe('Stop of the container', () => {
 
     it('should stop everything without SIGKILL, and release the page in progress', async () => {
         await stack.waitFor('request of the crawler', async () =>
-            (await stack.getRequests()).includes(url),
+            (await stack.getRequestedUrls()).includes(url),
         );
 
         await stack.compose('stop', 'web_finder');
@@ -24,7 +24,7 @@ describe('Stop of the container', () => {
         });
         const logs = await stack.getLogs();
         assert.ok(logs.includes('crawler 1 exit (0)'));
-        assert.ok(logs.includes('Manager:  stopped'));
+        assert.ok(logs.includes('Manager: stopped'));
         const [{ fetched, error, claimedAt, nbTries }] = await stack.getPages();
         assert.deepEqual(
             { fetched, error, claimedAt },

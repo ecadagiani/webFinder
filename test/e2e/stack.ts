@@ -119,7 +119,7 @@ export class Stack {
     /**
      * Requests received by the site, in order
      */
-    async getRequestDetails(): Promise<SiteRequest[]> {
+    async getRequests(): Promise<SiteRequest[]> {
         const logs = await this.compose('logs', '--no-log-prefix', 'site');
         return logs
             .split('\n')
@@ -130,12 +130,12 @@ export class Stack {
     /**
      * Urls received by the site, in order
      */
-    async getRequests() {
-        return (await this.getRequestDetails()).map(({ url }) => url);
+    async getRequestedUrls() {
+        return (await this.getRequests()).map(({ url }) => url);
     }
 
     async countRequests(url: string) {
-        const requests = await this.getRequests();
+        const requests = await this.getRequestedUrls();
         return requests.filter((request) => request === url).length;
     }
 
@@ -228,6 +228,20 @@ export class Stack {
         ]);
         const { Status, ExitCode } = JSON.parse(stdout);
         return { status: Status, exitCode: ExitCode };
+    }
+
+    /**
+     * @return the exit code of webFinder
+     */
+    async waitForExit() {
+        const { exitCode } = await this.waitFor(
+            'exit of webFinder',
+            async () => {
+                const state = await this.getExitState();
+                return state.status === 'exited' && state;
+            },
+        );
+        return exitCode;
     }
 }
 

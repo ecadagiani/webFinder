@@ -3,38 +3,29 @@ import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import lodash from 'lodash';
 
-import { defaultConfig } from './constants/defaultConfig.ts';
 import {
-    crawlerStatusType,
     managerPluginsFolderPath,
     searchEnginesFolderPath,
 } from './constants/constants.ts';
-import type { CrawlerStatus } from './constants/constants.ts';
-import { getCrawlerUpdate } from './lib/getCrawlerUpdate.ts';
-import { initConfig } from './lib/initConfig.ts';
+import { readCrawlerUpdate } from './lib/crawlerUpdate.ts';
+import type { CrawlerUpdate } from './lib/crawlerUpdate.ts';
 import { loadSearchEngine } from './lib/loadSearchEngine.ts';
 import { Logger } from './lib/Logger.ts';
 import type { ManagerPlugin } from './lib/ManagerPlugin.ts';
+import { PluginRunner } from './lib/PluginRunner.ts';
 import { wait } from './lib/tools.ts';
-import { loadPlugins, runOwnerPlugins } from './lib/toolsPlugins.ts';
-import type { HookParameters } from './lib/toolsPlugins.ts';
 import { Database } from './mongo/Database.ts';
 import {
     getMaxSilence,
     SILENCE_CHECK_INTERVAL,
 } from './mongo/getClaimDuration.ts';
-import type { Config, UserConfig } from './types.ts';
+import type { Config } from './types.ts';
 
 const { once } = lodash;
 
 /** What the manager knows of a crawler */
-export interface CrawlerProcess {
-    /** starts at 1 */
-    id: number;
+export interface CrawlerProcess extends CrawlerUpdate {
     process: ChildProcess;
-    /** null before the first page */
-    url: string | null;
-    status: CrawlerStatus;
     /** date of the last news of the crawler, in ms */
     lastUpdate: number;
 }
@@ -47,198 +38,170 @@ function isAlive(child: ChildProcess) {
     );
 }
 
+/**
+ * Starts the crawlers, each one in its process, and replaces those that end or hang
+ */
 export class Manager {
-    config: Config;
-    crawlerProcess: CrawlerProcess[] = [];
-    // set by init
-    database!: Database;
-    isStopping = false;
-    __interval: NodeJS.Timeout | undefined;
-    __plugins: Partial<ManagerPlugin>[] = [];
-    __hasFailedCrawler = false;
+    readonly config: Config;
+    readonly #logger: Logger;
+    readonly #plugins: PluginRunner<ManagerPlugin>;
+    /** by number, from 1 */
+    readonly #crawlers = new Map<number, CrawlerProcess>();
+    #silenceCheck: NodeJS.Timeout | undefined;
+    #isStopping = false;
+    #hasFailedCrawler = false;
 
-    constructor(userConfig: UserConfig) {
-        this.config = initConfig(userConfig, defaultConfig);
+    constructor(config: Config) {
+        this.config = config;
+        this.#logger = new Logger('Manager', config.debug);
+        this.#plugins = new PluginRunner(config, this.#logger);
+    }
+
+    get isStopping() {
+        return this.#isStopping;
     }
 
     async init() {
-        this.log('initialising');
-        // only to check it: a wrong option would otherwise stop each crawler, again and again
-        await loadSearchEngine(searchEnginesFolderPath, this.config);
-        this.database = await Database.open(
-            this.config,
-            new Logger('Manager - Mongo', this.config.debug),
-        );
+        this.#logger.info('initialising');
+        await this.#checkServices();
 
-        this.__plugins = await loadPlugins<ManagerPlugin>(
-            managerPluginsFolderPath,
-            this,
-            this.logDebug.bind(this),
-        );
-
+        await this.#plugins.load(managerPluginsFolderPath, this);
         // before the first onStartCrawler and onCrawlerUpdate
-        await this.__runPlugins('onInit');
-        for (let i = 0; i < this.config.nbCrawler; i++) {
-            await this.__startCrawler(i + 1);
-        }
-        this.log('initialised');
+        await this.#plugins.run('onInit');
+        for (let id = 1; id <= this.config.nbCrawler; id++)
+            await this.#startCrawler(id);
+        this.#logger.info('initialised');
     }
 
     async start() {
-        if (this.isStopping) return;
-        const maxSilence = getMaxSilence(this.config);
-        this.__interval = setInterval(() => {
-            this.crawlerProcess.forEach(({ id, lastUpdate }) => {
-                if (Date.now() - lastUpdate > maxSilence)
-                    this.__stopCrawler(id);
-            });
-        }, SILENCE_CHECK_INTERVAL);
-        await this.__runPlugins('onStart');
+        if (this.#isStopping) return;
+        this.#silenceCheck = setInterval(
+            () => this.#stopSilentCrawlers(),
+            SILENCE_CHECK_INTERVAL,
+        );
+        await this.#plugins.run('onStart');
     }
 
     /**
      * Stop the crawlers, then end this process
      */
     async stop(exitCode = 0) {
-        if (this.isStopping) return;
-        this.isStopping = true;
-        this.log('stopping');
-        clearInterval(this.__interval);
+        if (this.#isStopping) return;
+        this.#isStopping = true;
+        this.#logger.info('stopping');
+        clearInterval(this.#silenceCheck);
 
-        const alive = this.crawlerProcess.filter((crawler) =>
-            isAlive(crawler.process),
-        );
-        const exits = alive.map(
-            (crawler) =>
-                new Promise((resolve) => crawler.process.once('exit', resolve)),
-        );
-        alive.forEach(({ id }) => this.__stopCrawler(id));
+        const exits = [...this.#crawlers.values()]
+            .filter((crawler) => isAlive(crawler.process))
+            .map((crawler) => {
+                const exit = new Promise((resolve) => {
+                    crawler.process.once('exit', resolve);
+                });
+                this.#stopCrawler(crawler);
+                return exit;
+            });
         await Promise.all(exits);
 
-        await this.database?.close();
-        this.log('stopped');
+        this.#logger.info('stopped');
         // a plugin can hold a timer or a server that would keep the process alive
         process.exit(exitCode);
     }
 
-    async __startCrawler(id: number) {
-        if (this.isStopping) return;
-        this.log(`start crawler ${id}`);
+    /**
+     * Without this check, a wrong option would stop each crawler, again and again
+     */
+    async #checkServices() {
+        await loadSearchEngine(searchEnginesFolderPath, this.config);
+        const logger = new Logger('Manager - Mongo', this.config.debug);
+        const database = await Database.open(this.config, logger);
+        await database.close();
+    }
+
+    async #startCrawler(id: number) {
+        if (this.#isStopping) return;
+        this.#logger.info(`start crawler ${id}`);
         const child = childProcess.fork(
             path.join(import.meta.dirname, 'startCrawler.ts'),
             [String(id)],
         );
+        // before any await: stop() must know every child, and a signal can call it at any time
+        const crawler: CrawlerProcess = {
+            id,
+            process: child,
+            status: 'initial',
+            url: null,
+            lastUpdate: Date.now(),
+        };
+        this.#crawlers.set(id, crawler);
+        this.#listen(crawler);
+        this.#logger.debug(`crawler ${id} started with pid ${child.pid}`);
+
+        // not awaited: the crawler is already running
+        this.#plugins.run('onCrawlerUpdate', crawler);
+        await this.#plugins.run('onStartCrawler', id, child);
+    }
+
+    #listen(crawler: CrawlerProcess) {
+        const { id, process: child } = crawler;
         // a child can emit both 'error' and 'exit'
-        const onEnd = once(() => this.__onCrawlerEnd(id));
+        const onEnd = once(() => this.#onCrawlerEnd(id));
         child.on('error', (err) => {
-            this.logError(`crawler ${id} error:`, err);
+            this.#logger.error(`crawler ${id} error:`, err);
             // otherwise the child runs: only a message or a signal has failed
             if (isAlive(child)) return;
-            this.__hasFailedCrawler = true;
+            this.#hasFailedCrawler = true;
             onEnd();
         });
         child.on('exit', (code, signal) => {
-            this.log(`crawler ${id} exit (${signal ?? code})`);
-            if (code !== 0) this.__hasFailedCrawler = true; // null after a signal
+            this.#logger.info(`crawler ${id} exit (${signal ?? code})`);
+            if (code !== 0) this.#hasFailedCrawler = true; // null after a signal
             onEnd();
         });
-
         child.on('message', (message) => {
-            const update = getCrawlerUpdate(message);
-            if (update) this.__updateCrawlerProcess(update);
+            const update = readCrawlerUpdate(message);
+            if (!update) return;
+            Object.assign(crawler, update, { lastUpdate: Date.now() });
+            this.#plugins.run('onCrawlerUpdate', crawler);
         });
-
-        // before any await: a signal can call stop() while init() is still starting
-        // crawlers, and stop() must know every child
-        this.__updateCrawlerProcess({
-            id,
-            process: child,
-            status: crawlerStatusType.initial,
-        });
-        this.logDebug(`crawler ${id} started with pid ${child.pid}`);
-        await this.__runPlugins('onStartCrawler', id, child);
     }
 
-    async __onCrawlerEnd(id: number) {
+    async #onCrawlerEnd(id: number) {
         if (this.config.loop) {
             await wait(this.config.crawlerProcessExitWait);
-            await this.__startCrawler(id);
+            await this.#startCrawler(id);
             return;
         }
-        const allEnded =
-            this.crawlerProcess.length >= this.config.nbCrawler &&
-            this.crawlerProcess.every((crawler) => !isAlive(crawler.process));
-        if (allEnded) await this.stop(this.__hasFailedCrawler ? 1 : 0);
+        const crawlers = [...this.#crawlers.values()];
+        const haveAllEnded =
+            crawlers.length === this.config.nbCrawler &&
+            crawlers.every((crawler) => !isAlive(crawler.process));
+        if (haveAllEnded) await this.stop(this.#hasFailedCrawler ? 1 : 0);
+    }
+
+    #stopSilentCrawlers() {
+        const maxSilence = getMaxSilence(this.config);
+        for (const crawler of this.#crawlers.values()) {
+            const { id, process: child, lastUpdate } = crawler;
+            const isSilent = Date.now() - lastUpdate > maxSilence;
+            // killed: the signal is already sent
+            if (!isSilent || !isAlive(child) || child.killed) continue;
+            this.#logger.error(`crawler ${id} gives no news: stop it`);
+            this.#stopCrawler(crawler);
+        }
     }
 
     /**
      * Ask a crawler to stop, and kill it when it does not
      */
-    __stopCrawler(id: number) {
-        const child = this.crawlerProcess.find(
-            (crawler) => crawler.id === id,
-        )?.process;
-        // killed: the signal is already sent
-        if (!child || !isAlive(child) || child.killed) return;
-
+    #stopCrawler({ id, process: child }: CrawlerProcess) {
+        if (child.killed) return;
         child.kill('SIGTERM');
-        this.logDebug(`crawler ${id} is asked to stop`);
         // crawlerProcessExitWait must stay above the time that a crawler needs to close its
         // browser and release its page
         const killTimer = setTimeout(() => {
-            this.log(`crawler ${id} does not stop: kill it`);
+            this.#logger.error(`crawler ${id} does not stop: kill it`);
             child.kill('SIGKILL');
         }, this.config.crawlerProcessExitWait);
         child.once('exit', () => clearTimeout(killTimer));
-    }
-
-    __updateCrawlerProcess({
-        id,
-        url,
-        status,
-        process,
-    }: {
-        id: number;
-        url?: string;
-        status: CrawlerStatus;
-        process?: ChildProcess;
-    }) {
-        const lastUpdate = Date.now();
-        let crawler = this.crawlerProcess.find((known) => known.id === id);
-        if (crawler) {
-            if (url) crawler.url = url;
-            if (process) crawler.process = process;
-            crawler.status = status;
-            crawler.lastUpdate = lastUpdate;
-        } else {
-            // __startCrawler gives the process of a new crawler
-            crawler = { id, process: process!, url: null, status, lastUpdate };
-            this.crawlerProcess.push(crawler);
-        }
-
-        this.__runPlugins('onCrawlerUpdate', crawler);
-        const { pid } = crawler.process;
-        this.logDebug(`update of crawler ${id}:`, { ...crawler, process: pid });
-    }
-
-    async __runPlugins<Hook extends keyof ManagerPlugin>(
-        hook: Hook,
-        ...params: HookParameters<ManagerPlugin[Hook]>
-    ) {
-        return runOwnerPlugins<ManagerPlugin, Hook>(this, hook, params);
-    }
-
-    log(...texts: unknown[]) {
-        const date = new Date();
-        console.log(`[${date.toISOString()}] Manager: `, ...texts);
-    }
-
-    logDebug(...texts: unknown[]) {
-        if (this.config.debug) this.log(...texts);
-    }
-
-    logError(...texts: unknown[]) {
-        const date = new Date();
-        console.error(`[${date.toISOString()}] Manager: `, ...texts);
     }
 }

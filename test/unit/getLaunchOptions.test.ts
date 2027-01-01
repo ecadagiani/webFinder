@@ -20,15 +20,22 @@ describe('getLaunchOptions', () => {
         assert.equal(args!.at(-1), '--no-sandbox');
     });
 
-    it('should accept the languages of the user as they are, without region or in a list', () => {
-        for (const browserLanguage of ['fr', 'fr-FR,en']) {
-            const { args } = getLaunchOptions(
-                { ...defaultConfig, browserLanguage },
-                {},
-            );
+    it('should accept a language without region', () => {
+        const { args } = getLaunchOptions(
+            { ...defaultConfig, browserLanguage: 'fr' },
+            {},
+        );
 
-            assert.ok(args!.includes(`--accept-lang=${browserLanguage}`));
-        }
+        assert.ok(args!.includes('--accept-lang=fr'));
+    });
+
+    it('should accept a list of languages as it is', () => {
+        const { args } = getLaunchOptions(
+            { ...defaultConfig, browserLanguage: 'fr-FR,en' },
+            {},
+        );
+
+        assert.ok(args!.includes('--accept-lang=fr-FR,en'));
     });
 
     it('should not tell the sites that the browser is automated', () => {
@@ -61,14 +68,20 @@ describe('getLaunchOptions', () => {
         assert.deepEqual(defaultViewport, { width: 400, height: 800 });
     });
 
-    it('should replace the user agent only when another one is given', () => {
-        const hasUserAgent = (userAgent: string | null) =>
-            getLaunchOptions(defaultConfig, {}, userAgent).args!.some((arg) =>
-                arg.startsWith('--user-agent='),
-            );
+    it('should keep the user agent of the browser when no other one is given', () => {
+        const { args } = getLaunchOptions(defaultConfig, {}, null);
 
-        assert.equal(hasUserAgent(null), false);
-        assert.equal(hasUserAgent('Chrome/156.0.0.0'), true);
+        assert.ok(!args!.some((arg) => arg.startsWith('--user-agent=')));
+    });
+
+    it('should replace the user agent by the one given', () => {
+        const { args } = getLaunchOptions(
+            defaultConfig,
+            {},
+            'Chrome/156.0.0.0',
+        );
+
+        assert.ok(args!.includes('--user-agent=Chrome/156.0.0.0'));
     });
 
     it('should put the user agent of the user last, as Chromium keeps the last one', () => {
