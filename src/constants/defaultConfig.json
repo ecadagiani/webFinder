@@ -23,6 +23,7 @@
     "maxLinksPerPage": 5000,
     "crawlInvisibleLink": false,
     "crawlPrivateHosts": false,
+    "respectRobotsTxt": true,
     "domainScoreFunction": "(domain, nbFetch) => nbFetch < 50 ? 0 : Math.floor( (nbFetch-50) * -5 )",
     "interestMinimumScoreToContinue": 0,
     "interestMinimumScoreToFetchDb": 0,

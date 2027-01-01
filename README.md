@@ -53,7 +53,7 @@ A page that cannot be loaded, because of an unknown host, a refused connection, 
 
 ## Crawl with respect
 
-webFinder does not read `robots.txt`, and does not say that it is a crawler: check yourself that the sites accept to be crawled. By default, all the crawlers together load at most one page per second of the same site: raise `timeBetweenTwoFetchPerDomain` for a small site, and exclude the sites you must not visit with `excludedHosts`.
+By default, webFinder follows the `robots.txt` of each site: see `respectRobotsTxt`. It does not say that it is a crawler, and reads neither `Crawl-delay` nor the `robots` tags of the pages: check yourself that the sites accept to be crawled. By default, all the crawlers together load at most one page per second of the same site: raise `timeBetweenTwoFetchPerDomain` for a small site, and exclude the sites you must not visit with `excludedHosts`.
 
 ## Configuration
 
@@ -129,6 +129,16 @@ The hosts are also checked at the end of a redirection: a page that leads to a r
 | `maxLinksPerPage` | `5000` | Maximum number of links stored per page, at most 10000. The log says so when a page has more: the first ones are kept. |
 | `crawlInvisibleLink` | `false` | Also follow the links that the page does not display. |
 | `crawlPrivateHosts` | `false` | Also follow the links to a private host: a local address, a name without a dot such as `localhost`, or a name in `.localhost`, `.local`, `.internal` or `.home.arpa`. The hosts of `start` are always accepted. |
+
+One more option applies to every page, `start` and the URLs of the plugins included:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `respectRobotsTxt` | `true` | Skip the pages that the [`robots.txt`](https://www.rfc-editor.org/rfc/rfc9309.html) of their site refuses, and those that lead to such a page. The rules for `webfinder` are used if there are some, or else those for `*`. When the server has an error, or does not answer, its pages have failed and are tried again later. Without `robots.txt`, everything is allowed. |
+
+Each crawler reads the `robots.txt` of a site before its first page there, then again after a day, or after an hour if it could not read it. This request does not count in `timeBetweenTwoFetchPerDomain`.
+
+A refused page is skipped for good, even if the option or the `robots.txt` changes. To crawl the skipped pages again, set `fetched` to `false` on the documents of `pages` with `fetched: true, fetchDate: null`.
 
 ### Score of a link
 
@@ -366,7 +376,7 @@ Fields of `pages`:
 | `claimedAt` | Date when a crawler took the page, `null` once it is done with it. |
 | `error` | `true` if the last try failed. |
 | `errorMessage` | Last error, at most 500 characters. `null` after a success. |
-| `httpStatus` | HTTP status of the last try, `null` if the server did not answer, or if the page was skipped. |
+| `httpStatus` | HTTP status of the last try, `null` if the server did not answer, if the page was skipped, or if `robots.txt` could not be read. |
 | `blocked` | `true` if the last answer refuses the crawler: status 403, 429 or 999, or a check page of Cloudflare. |
 | `nbTries` | Number of tries since the last success. The page is given up at 5. |
 | `retryDate` | A failed page is not tried again before this date. |
@@ -378,7 +388,7 @@ How to read the state of a page:
 | --- | --- |
 | To crawl | `fetched: false`, `error: false` |
 | Read | `fetched: true`, with a `fetchDate` |
-| Skipped: a file to download, or a redirection to a refused host | `fetched: true`, `fetchDate: null` |
+| Skipped: a file to download, a redirection to a refused host, or a page that `robots.txt` refuses | `fetched: true`, `fetchDate: null` |
 | Failed, waiting for a new try | `fetched: false`, `error: true`, `nbTries` from 1 to 4 |
 | Given up | `fetched: false`, `error: true`, `nbTries: 5` |
 
@@ -427,7 +437,7 @@ A restart with the same database resumes the crawl with the pages left. To crawl
 | --- | --- |
 | `page failed (try 1/5), next try after ...` | The page could not be loaded. The message gives the reason. |
 | `page failed (try 5/5), given up` | The page is not tried again. |
-| `page skipped: ...` | The link leads to a file to download, or to a refused host. |
+| `page skipped: ...` | The link leads to a file to download, to a refused host, or to a page that the `robots.txt` of the site refuses. If `start` is refused, nothing is crawled. |
 | `links to private hosts refused (option crawlPrivateHosts): ...` | Set this option to `true` if you want to follow them. |
 | `url of a plugin ignored: ...` | The URL returned by `setNewLink` is not loaded: its page waits for its next try, has no try left, or is taken by another crawler. |
 | `there is no page to crawl` | No page is left, or those left are waiting for a new try. The crawler looks for one again every 2 seconds. On a small site, this is the end of the crawl: stop webFinder. At the first run, it often means that `start` failed: correct the cause, then empty the database, or wait for the next try. |

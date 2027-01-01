@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { Page as BrowserPage } from 'puppeteer-core';
 
 import { PageFetcher } from '../../src/Crawler/PageFetcher.ts';
+import type { RobotsTxt } from '../../src/Crawler/RobotsTxt.ts';
+import { RobotsTxtError } from '../../src/Crawler/RobotsTxtError.ts';
 import { PluginRunner } from '../../src/lib/PluginRunner.ts';
 import type { CrawlerPlugin } from '../../src/lib/CrawlerPlugin.ts';
 import { buildConfig, buildContext, buildPage, fake } from '../builders.ts';
@@ -19,6 +21,9 @@ const buildTab = (
         evaluate: async () => [],
         ...fields,
     });
+
+/** Refuses nothing */
+const openRobotsTxt = fake<RobotsTxt>({ isAllowed: async () => true });
 
 describe('PageFetcher.fetch', () => {
     it('should store what it reads in the page, and return the pages that it links to', async (t) => {
@@ -56,7 +61,9 @@ describe('PageFetcher.fetch', () => {
         });
         const page = buildPage();
 
-        const linkedPages = await new PageFetcher(context).fetch(page);
+        const linkedPages = await new PageFetcher(context, openRobotsTxt).fetch(
+            page,
+        );
 
         const link = {
             href: 'https://a.com/docs',
@@ -94,9 +101,12 @@ describe('PageFetcher.fetch', () => {
             }),
         });
 
-        await assert.rejects(new PageFetcher(context).fetch(buildPage()), {
-            message: 'stopped',
-        });
+        await assert.rejects(
+            new PageFetcher(context, openRobotsTxt).fetch(buildPage()),
+            {
+                message: 'stopped',
+            },
+        );
 
         assert.equal(saveCrawledPage.mock.callCount(), 0);
     });
@@ -130,7 +140,7 @@ describe('PageFetcher.fetch', () => {
         });
         const info = t.mock.method(context.logger, 'info', () => {});
 
-        await new PageFetcher(context).fetch(buildPage());
+        await new PageFetcher(context, openRobotsTxt).fetch(buildPage());
 
         assert.deepEqual(insertLinks.mock.calls[0].arguments, [
             [
@@ -176,7 +186,7 @@ describe('PageFetcher.fetch', () => {
             }),
         });
 
-        await new PageFetcher(context).fetch(buildPage());
+        await new PageFetcher(context, openRobotsTxt).fetch(buildPage());
 
         assert.deepEqual(calls, ['new tab', 'onFetchPage', 'load']);
     });
@@ -198,7 +208,9 @@ describe('PageFetcher.fetch', () => {
             }),
         });
 
-        const fetched = new PageFetcher(context).fetch(buildPage());
+        const fetched = new PageFetcher(context, openRobotsTxt).fetch(
+            buildPage(),
+        );
         await isReserved;
         await new Promise(setImmediate);
         t.mock.timers.tick(2999);
@@ -239,7 +251,7 @@ describe('PageFetcher.fetch', () => {
         });
         const info = t.mock.method(logger, 'info', () => {});
 
-        await new PageFetcher(context).fetch(buildPage());
+        await new PageFetcher(context, openRobotsTxt).fetch(buildPage());
 
         assert.deepEqual(info.mock.calls[0].arguments, [
             'the site blocks the crawler (HTTP status 403) - https://a.com/',
@@ -276,7 +288,7 @@ describe('PageFetcher.fetch', () => {
         });
         const page = buildPage();
 
-        await new PageFetcher(context).fetch(page);
+        await new PageFetcher(context, openRobotsTxt).fetch(page);
 
         assert.equal(evaluate.mock.callCount(), 0);
         assert.deepEqual(saveCrawledPage.mock.calls[0].arguments, [
@@ -320,7 +332,9 @@ describe('PageFetcher.fetch of a page to skip', () => {
         const info = t.mock.method(context.logger, 'info', () => {});
         const page = buildPage();
 
-        const linkedPages = await new PageFetcher(context).fetch(page);
+        const linkedPages = await new PageFetcher(context, openRobotsTxt).fetch(
+            page,
+        );
 
         assert.deepEqual(linkedPages, []);
         assert.deepEqual(saveSkippedPage.mock.calls[0].arguments, [page]);
@@ -358,7 +372,9 @@ describe('PageFetcher.fetch of a page to skip', () => {
         t.mock.method(context.logger, 'info', () => {});
         const page = buildPage();
 
-        const linkedPages = await new PageFetcher(context).fetch(page);
+        const linkedPages = await new PageFetcher(context, openRobotsTxt).fetch(
+            page,
+        );
 
         assert.deepEqual(linkedPages, []);
         assert.equal(evaluate.mock.callCount(), 0);
@@ -383,9 +399,98 @@ describe('PageFetcher.fetch of a page to skip', () => {
         t.mock.method(context.logger, 'info', () => {});
         const page = buildPage({ url: 'https://a.com/file' });
 
-        await new PageFetcher(context).fetch(page);
+        await new PageFetcher(context, openRobotsTxt).fetch(page);
 
         assert.deepEqual(saveSkippedPage.mock.calls[0].arguments, [page]);
+    });
+});
+
+describe('PageFetcher.fetch and the robots.txt', () => {
+    it('should skip a page that the robots.txt refuses, without any request', async (t) => {
+        const goto = t.mock.fn();
+        const saveSkippedPage = t.mock.fn();
+        const context = buildContext({
+            browser: fake({ renewTab: () => {}, page: buildTab({ goto }) }),
+            database: fake({ pages: { saveSkippedPage } }),
+        });
+        const info = t.mock.method(context.logger, 'info', () => {});
+        const robotsTxt = fake<RobotsTxt>({ isAllowed: async () => false });
+        const page = buildPage({ url: 'https://a.com/private' });
+
+        const linkedPages = await new PageFetcher(context, robotsTxt).fetch(
+            page,
+        );
+
+        assert.deepEqual(linkedPages, []);
+        assert.equal(goto.mock.callCount(), 0);
+        assert.deepEqual(saveSkippedPage.mock.calls[0].arguments, [page]);
+        assert.deepEqual(info.mock.calls[0].arguments, [
+            'page skipped: refused by the robots.txt of a.com - https://a.com/private',
+        ]);
+    });
+
+    it('should try the page later when the robots.txt cannot be read', async (t) => {
+        const goto = t.mock.fn();
+        const saveFailedPage = t.mock.fn(() => null);
+        const context = buildContext({
+            browser: fake({
+                renewTab: () => {},
+                isConnected: true,
+                page: buildTab({ goto }),
+            }),
+            database: fake({ pages: { saveFailedPage } }),
+        });
+        t.mock.method(context.logger, 'error', () => {});
+        const robotsTxt = fake<RobotsTxt>({
+            isAllowed: () =>
+                Promise.reject(new RobotsTxtError('HTTP status 503')),
+        });
+        const page = buildPage();
+
+        await new PageFetcher(context, robotsTxt).fetch(page);
+
+        assert.equal(goto.mock.callCount(), 0);
+        assert.deepEqual(saveFailedPage.mock.calls[0].arguments, [
+            page,
+            'HTTP status 503',
+            { httpStatus: null, blocked: false },
+        ]);
+    });
+});
+
+describe('PageFetcher.fetch of a page that goes to another site', () => {
+    it('should check again the url that changes during the check', async (t) => {
+        let url = 'https://b.com/';
+        const isAllowed = t.mock.fn(async (checkedUrl: string) => {
+            if (checkedUrl === 'https://b.com/') url = 'https://b.com/private';
+            return checkedUrl !== 'https://b.com/private';
+        });
+        const saveSkippedPage = t.mock.fn();
+        const context = buildContext({
+            config: buildConfig({ waitForBodyAppear: false }),
+            browser: fake({
+                renewTab: () => {},
+                page: buildTab({
+                    goto: async () => ({
+                        url: () => 'https://a.com/',
+                        status: () => 200,
+                        headers: () => ({}),
+                    }),
+                    url: () => url,
+                }),
+            }),
+            database: fake({
+                domains: { reserveLoad: () => 0 },
+                pages: { saveSkippedPage },
+            }),
+        });
+        t.mock.method(context.logger, 'info', () => {});
+
+        await new PageFetcher(context, fake<RobotsTxt>({ isAllowed })).fetch(
+            buildPage({ url: 'https://a.com/' }),
+        );
+
+        assert.equal(saveSkippedPage.mock.callCount(), 1);
     });
 });
 
@@ -401,7 +506,9 @@ describe('PageFetcher.fetch of a page that fails', () => {
         t.mock.method(context.logger, 'error', () => {});
         const page = buildPage();
 
-        const linkedPages = await new PageFetcher(context).fetch(page);
+        const linkedPages = await new PageFetcher(context, openRobotsTxt).fetch(
+            page,
+        );
 
         assert.deepEqual(linkedPages, []);
         assert.equal(renewTab.mock.callCount(), 3);
@@ -432,7 +539,7 @@ describe('PageFetcher.fetch of a page that fails', () => {
         t.mock.method(context.logger, 'error', () => {});
         const page = buildPage();
 
-        await new PageFetcher(context).fetch(page);
+        await new PageFetcher(context, openRobotsTxt).fetch(page);
 
         assert.equal(goto.mock.callCount(), 1);
         assert.deepEqual(saveFailedPage.mock.calls[0].arguments, [
@@ -459,7 +566,7 @@ describe('PageFetcher.fetch of a page that fails', () => {
         });
         t.mock.method(context.logger, 'error', () => {});
 
-        await new PageFetcher(context).fetch(buildPage());
+        await new PageFetcher(context, openRobotsTxt).fetch(buildPage());
 
         assert.equal(renewTab.mock.callCount(), 1);
         assert.equal(saveFailedPage.mock.callCount(), 1);
@@ -494,7 +601,7 @@ describe('PageFetcher.fetch of a page that fails', () => {
         t.mock.method(context.logger, 'error', () => {});
         const page = buildPage();
 
-        await new PageFetcher(context).fetch(page);
+        await new PageFetcher(context, openRobotsTxt).fetch(page);
 
         assert.deepEqual(saveFailedPage.mock.calls[0].arguments, [
             page,
@@ -535,7 +642,7 @@ describe('PageFetcher.fetch of a page that fails', () => {
         t.mock.method(context.logger, 'error', () => {});
         const page = buildPage();
 
-        await new PageFetcher(context).fetch(page);
+        await new PageFetcher(context, openRobotsTxt).fetch(page);
 
         assert.deepEqual(saveFailedPage.mock.calls[0].arguments, [
             page,
@@ -565,7 +672,7 @@ describe('PageFetcher.fetch of a page that fails', () => {
         t.mock.method(context.logger, 'error', () => {});
         const page = buildPage();
 
-        await new PageFetcher(context).fetch(page);
+        await new PageFetcher(context, openRobotsTxt).fetch(page);
 
         assert.deepEqual(saveFailedPage.mock.calls[0].arguments, [
             page,
@@ -594,7 +701,9 @@ describe('PageFetcher.fetch of a page that fails', () => {
         });
         const error = t.mock.method(context.logger, 'error', () => {});
 
-        await new PageFetcher(context).fetch(buildPage({ nbTries: 2 }));
+        await new PageFetcher(context, openRobotsTxt).fetch(
+            buildPage({ nbTries: 2 }),
+        );
 
         assert.deepEqual(error.mock.calls[0].arguments, [
             'page failed (try 2/5), next try after 2026-01-01T12:00:00.000Z - HTTP status 503 - https://a.com/',
@@ -621,7 +730,9 @@ describe('PageFetcher.fetch of a page that fails', () => {
         });
         const error = t.mock.method(context.logger, 'error', () => {});
 
-        await new PageFetcher(context).fetch(buildPage({ nbTries: 5 }));
+        await new PageFetcher(context, openRobotsTxt).fetch(
+            buildPage({ nbTries: 5 }),
+        );
 
         assert.deepEqual(error.mock.calls[0].arguments, [
             'page failed (try 5/5), given up - HTTP status 503 - https://a.com/',
@@ -648,7 +759,9 @@ describe('PageFetcher.fetch of a page that fails', () => {
             }),
         });
 
-        const linkedPages = await new PageFetcher(context).fetch(buildPage());
+        const linkedPages = await new PageFetcher(context, openRobotsTxt).fetch(
+            buildPage(),
+        );
 
         assert.deepEqual(linkedPages, []);
         assert.equal(saveFailedPage.mock.callCount(), 0);
@@ -669,7 +782,7 @@ describe('PageFetcher.fetch and its browser', () => {
         });
         t.mock.method(context.logger, 'error', () => {});
 
-        await new PageFetcher(context).fetch(buildPage());
+        await new PageFetcher(context, openRobotsTxt).fetch(buildPage());
 
         assert.equal(restart.mock.callCount(), 1);
     });
@@ -687,7 +800,7 @@ describe('PageFetcher.fetch and its browser', () => {
         });
         t.mock.method(context.logger, 'error', () => {});
 
-        await new PageFetcher(context).fetch(buildPage());
+        await new PageFetcher(context, openRobotsTxt).fetch(buildPage());
 
         assert.equal(restart.mock.callCount(), 1);
     });

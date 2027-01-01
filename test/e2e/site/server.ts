@@ -156,10 +156,26 @@ async function sendFile({ hostname, pathname }: URL, response: ServerResponse) {
     send(response, content);
 }
 
+function sendRobotsTxt(url: URL, response: ServerResponse) {
+    if (url.hostname === 'busy-robots.test')
+        send(response, '', { status: 503 });
+    else if (url.hostname === 'moved-robots.test')
+        send(response, '', {
+            status: 302,
+            headers: { Location: 'http://robots.test/robots.txt' },
+        });
+    else sendFile(url, response);
+}
+
 http.createServer(({ url: requestPath, headers }, response) => {
     const url = new URL(requestPath!, `http://${headers.host}`);
     if (['/health', '/favicon.ico'].includes(url.pathname)) {
         response.end();
+        return;
+    }
+    // not in the requests of the assertions, which are about pages
+    if (url.pathname === '/robots.txt') {
+        sendRobotsTxt(url, response);
         return;
     }
     console.log(

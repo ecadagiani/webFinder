@@ -15,6 +15,7 @@ import { BrowserSession } from './BrowserSession.ts';
 import type { CrawlerContext } from './CrawlerContext.ts';
 import { PageChooser } from './PageChooser.ts';
 import { PageFetcher } from './PageFetcher.ts';
+import { RobotsTxt } from './RobotsTxt.ts';
 import { checkSelectorSyntax } from './searchSelectors.ts';
 import { WebSearch } from './WebSearch.ts';
 
@@ -80,7 +81,7 @@ export class Crawler {
             plugins: this.#plugins,
             stopSignal: this.#stopController.signal,
         };
-        this.#fetcher = new PageFetcher(context);
+        this.#fetcher = new PageFetcher(context, new RobotsTxt(context));
         this.#chooser = new PageChooser(
             context,
             new WebSearch(context, searchEngine),

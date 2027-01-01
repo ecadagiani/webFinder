@@ -9,6 +9,9 @@ import type { Config } from '../types.ts';
 import { closeDialog } from './closeDialog.ts';
 
 const CLOSE_TIMEOUT = 1000;
+const DOWNLOAD_TIMEOUT = 10000;
+// what the standard of robots.txt asks to read at least
+const MAX_DOWNLOAD_SIZE = 500 * 1024;
 const HEADLESS_NAME = 'HeadlessChrome';
 
 /**
@@ -82,6 +85,20 @@ export class BrowserSession {
             browserMaxPages !== null && this.#nbTabs >= browserMaxPages;
         await (isWorn ? this.#replaceBrowser() : this.#replaceTab());
         this.#nbTabs += 1;
+    }
+
+    /**
+     * Request a small text without showing it in the current tab, as the same visitor
+     * @throws {Error} when the server does not answer
+     */
+    async download(url: string) {
+        const tab = await this.page.browser().newPage();
+        try {
+            return await withTimeout(readText(tab, url), DOWNLOAD_TIMEOUT);
+        } finally {
+            // not awaited: renewTab closes the tabs that are left
+            tab.close().catch(() => {});
+        }
     }
 
     async #launch() {
@@ -175,4 +192,41 @@ async function closeOtherTabs(tab: BrowserPage) {
         ),
     );
     await session.detach();
+}
+
+/**
+ * With the protocol of the browser: a navigation would save some files instead of showing them
+ */
+async function readText(tab: BrowserPage, url: string) {
+    const session = await tab.createCDPSession();
+    const { frameTree } = await session.send('Page.getFrameTree');
+    const { resource } = await session.send('Network.loadNetworkResource', {
+        frameId: frameTree.frame.id,
+        url,
+        options: { disableCache: false, includeCredentials: true },
+    });
+    const { httpStatusCode, netErrorName, stream } = resource;
+    if (!httpStatusCode) throw new Error(netErrorName ?? 'no answer');
+
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let isComplete = !stream; // an error has no content
+    while (!isComplete && size < MAX_DOWNLOAD_SIZE) {
+        const { data, base64Encoded, eof } = await session.send('IO.read', {
+            handle: stream!,
+            size: MAX_DOWNLOAD_SIZE - size,
+        });
+        const chunk = Buffer.from(data, base64Encoded ? 'base64' : 'utf8');
+        chunks.push(chunk);
+        size += chunk.length;
+        isComplete = eof;
+    }
+    const content = new TextDecoder().decode(Buffer.concat(chunks));
+    return {
+        httpStatus: httpStatusCode,
+        // the start of a line can say something else than the whole line
+        content: isComplete
+            ? content
+            : content.slice(0, content.lastIndexOf('\n') + 1),
+    };
 }

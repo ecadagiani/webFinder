@@ -22,6 +22,7 @@ No test and no check loads a third-party site. Do not start `example/` or `npm r
 - A condition given to `#claim` must keep the limits of `getTriableCondition` on `nbTries` and `retryDate`, or a failing page is loaded in a loop. Only the searches have their own rule.
 - A claim must outlive the crawler that holds it. If a crawler can wait longer between a claim and its next message to the manager, count it in `src/mongo/getClaimDuration.ts`.
 - A crawler takes its turn on a domain with `reserveLoad`, which is atomic, just before each request for a page. A new way to load a page must do the same, or the site receives more than `timeBetweenTwoFetchPerDomain` allows.
+- A new way to load a page must also ask `isAllowed` of `src/Crawler/RobotsTxt.ts` before the request, and again at the end of a redirection, as `#skipRefusedUrl` does in `src/Crawler/PageFetcher.ts`.
 - `renewTab` of `src/Crawler/BrowserSession.ts` gives a new tab to each attempt on a page, and closes all the others. Put a listener or a setting that every page needs in `#openTab`, and do not keep `browser.page` from one page to the next: the scripts of a page could otherwise act on the next one.
 - The parts of a crawler receive a `CrawlerContext`, and do not know the class `Crawler`. A failure once its `stopSignal` is aborted is the effect of the stop: do not store it on the page.
 - A callback of `page.evaluate` runs in the browser: it only sees its parameters, and ESLint only accepts `document` in the files that `eslint.config.js` lists.
