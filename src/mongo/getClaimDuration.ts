@@ -1,5 +1,8 @@
 import type { Config } from '../types.ts';
 
+/** Time between two searches of the manager for the silent crawlers, in ms */
+export const SILENCE_CHECK_INTERVAL = 1000;
+
 /**
  * Maximum time that a crawler waits for its turn to load a page of a domain, in ms: each of the others has one turn
  */
@@ -36,7 +39,7 @@ export function getMaxSilence(config: SilenceConfig) {
  *
  * The manager counts getMaxSilence from the last news of the crawler, which
  * comes after the claim: the onNewLink hook (pluginTimeout) and timeBetweenTwoFetch again are in
- * between. The manager then checks once per second, and leaves crawlerProcessExitWait to the
+ * between. The manager then checks every SILENCE_CHECK_INTERVAL, and leaves crawlerProcessExitWait to the
  * crawler to stop.
  */
 export function getClaimDuration(
@@ -48,6 +51,6 @@ export function getClaimDuration(
         config.pluginTimeout +
         config.timeBetweenTwoFetch +
         config.crawlerProcessExitWait +
-        1000
+        SILENCE_CHECK_INTERVAL
     );
 }

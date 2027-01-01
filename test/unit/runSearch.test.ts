@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { runSearch } from '../../src/lib/runSearch.ts';
-import { fake } from '../fake.ts';
+import { fake } from '../builders.ts';
 
 const query = { text: 'crawler', page: 1 };
 

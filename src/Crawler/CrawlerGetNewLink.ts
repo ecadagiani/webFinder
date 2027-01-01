@@ -1,5 +1,5 @@
 import { getDomain } from '../lib/tools.ts';
-import { maxTries } from '../constants/crawlerconstants.ts';
+import { MAX_TRIES } from '../constants/constants.ts';
 import type { ClaimedPage, Page } from '../types.ts';
 import type { Crawler } from './Crawler.ts';
 
@@ -7,7 +7,7 @@ import type { Crawler } from './Crawler.ts';
  * Why a page asked by a plugin could not be claimed, for the logs
  */
 function getRefusalReason({ nbTries, retryDate }: Page) {
-    if (nbTries >= maxTries) return `no try left (${maxTries})`;
+    if (nbTries >= MAX_TRIES) return `no try left (${MAX_TRIES})`;
     if (retryDate && retryDate > new Date())
         return `next try after ${retryDate.toISOString()}`;
     return 'another crawler holds it';
@@ -58,13 +58,13 @@ export async function __getNewPage(
         this.logError('A plugin gave an invalid url: ', pluginNewUrl);
     } else if (pluginNewUrl) {
         const pluginPage =
-            await this.mongoManager.claimPluginPage(pluginNewUrl);
+            await this.database.queue.claimPluginUrl(pluginNewUrl);
         if (pluginPage) {
             this.logDebug('new link resolved by plugin: ', pluginPage);
             return pluginPage;
         }
-        // stored by claimPluginPage
-        const refusedPage = (await this.mongoManager.getPage(pluginNewUrl))!;
+        // stored by claimPluginUrl
+        const refusedPage = (await this.database.pages.getPage(pluginNewUrl))!;
         this.log(
             `url of a plugin ignored: ${getRefusalReason(refusedPage)} - ${pluginNewUrl}`,
         );
@@ -72,7 +72,7 @@ export async function __getNewPage(
 
     /* process by PREVIOUS PAGE -------------------- */
     // if we have fetched a link with a correct score (interestMinimumScoreToContinue), we return this
-    const previousPage = await this.mongoManager.claimPreviousPage(
+    const previousPage = await this.database.queue.claimBestOf(
         previousDiscoveredPages,
         this.config.interestMinimumScoreToContinue,
     );
@@ -83,7 +83,7 @@ export async function __getNewPage(
 
     /* process by BEST PAGE FROM MONGO -------------------- */
     // if we have zero valid links, we get new link from mongo, but with a decent score (interestMinimumScoreToFetchDb)
-    const bestPage = await this.mongoManager.claimBestPage(
+    const bestPage = await this.database.queue.claimBestPage(
         this.config.interestMinimumScoreToFetchDb,
     );
     if (bestPage) {
@@ -92,7 +92,7 @@ export async function __getNewPage(
     }
 
     /* process by SEARCH ENGINE -------------------- */
-    const resultPage = await this.mongoManager.claimPreviousPage(
+    const resultPage = await this.database.queue.claimBestOf(
         await this.__search(),
         this.config.interestMinimumScoreToContinue,
     );
@@ -103,7 +103,7 @@ export async function __getNewPage(
 
     /* process by PAGE FROM MONGO -------------------- */
     // no search: we get link from mongo without decent score
-    const anyPage = await this.mongoManager.claimBestPage();
+    const anyPage = await this.database.queue.claimBestPage();
     this.logDebug('New link resolved by page from mongo: ', anyPage);
     return anyPage;
 }

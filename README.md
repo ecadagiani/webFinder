@@ -498,7 +498,7 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm start
 | --- | --- |
 | `src/app.ts`, `src/Manager.ts` | Entry point, and the manager that starts and watches the crawlers. |
 | `src/startCrawler.ts`, `src/Crawler/` | Entry point of a crawler process, and the crawl itself. |
-| `src/mongo/` | Schemas, and choice of the next page in the database. |
+| `src/mongo/Database.ts` | What the crawlers share: `PageStore.ts`, `DomainStore.ts`, `SearchStore.ts`, and `PageQueue.ts`, which gives each page to a single crawler. |
 | `src/lib/` | Configuration, base classes of the plugins, tools. |
 | `src/searchEngines/` | Search engines. |
 | `src/types.ts` | Types of the options, and of the stored data. |

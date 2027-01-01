@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer-core';
 import type { Browser, LaunchOptions } from 'puppeteer-core';
 
 import { Crawler } from '../../src/Crawler/Crawler.ts';
-import type { TestCrawler } from '../fake.ts';
+import type { TestCrawler } from '../builders.ts';
 
 describe('Crawler.__informManager', () => {
     it('should send the status and the url to the manager', (t) => {
@@ -103,7 +103,7 @@ describe('Crawler.init', () => {
             /holds an invalid CSS selector: "div\["/,
         );
 
-        assert.equal(crawler.mongoManager, undefined);
+        assert.equal(crawler.database, undefined);
     });
 });
 
@@ -307,11 +307,11 @@ describe('Crawler.stop', () => {
     it('should tell MongoDB that the crawler has failed', async (t) => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.log = t.mock.fn();
-        crawler.mongoManager = { close: t.mock.fn() };
+        crawler.database = { close: t.mock.fn() };
 
         await crawler.stop({ hasFailed: true });
 
-        assert.deepEqual(crawler.mongoManager.close.mock.calls[0].arguments, [
+        assert.deepEqual(crawler.database.close.mock.calls[0].arguments, [
             { hasFailed: true },
         ]);
     });

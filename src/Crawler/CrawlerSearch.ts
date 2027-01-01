@@ -30,7 +30,7 @@ export async function __search(this: Crawler): Promise<Page[]> {
     const { searchEngine: engine, searchTimeout, maxSearchPage } = this.config;
     if (!this.searchEngine || engine === null) return [];
 
-    const search = await this.mongoManager.claimSearch(
+    const search = await this.database.searches.claimSearch(
         { engine, text: getSearchText(this.config) },
         maxSearchPage,
     );
@@ -43,7 +43,7 @@ export async function __search(this: Crawler): Promise<Page[]> {
     } catch (err) {
         const message = getErrorText(err);
         this.logError(`${name} failed: ${message}`);
-        await this.mongoManager.saveFailedSearch(search, message);
+        await this.database.searches.saveFailedSearch(search, message);
         return [];
     }
     this.log(`${name}: ${results.length} results`);
@@ -53,9 +53,9 @@ export async function __search(this: Crawler): Promise<Page[]> {
         this.config,
     );
     // an engine does not give the language of its results: the first one that the user looks for
-    const pages = await this.__insertLinks(
+    const pages = await this.database.pages.insertLinks(
         this.__scoreLinks(links, this.config.interestLanguage[0]),
     );
-    await this.mongoManager.saveSearch(search, results.length);
+    await this.database.searches.saveSearch(search, results.length);
     return pages;
 }

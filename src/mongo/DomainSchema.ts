@@ -12,7 +12,7 @@ export const DomainSchema = new Schema<Domain>(
         lastLoadDate: Date, // turn of the last crawler that loads a page, maybe in a moment
     },
     {
-        autoIndex: false, // MongoManager.init creates the indexes, to report their errors
+        autoIndex: false, // Database.open creates the indexes, to report their errors
         strict: true,
         minimize: true,
         versionKey: false,

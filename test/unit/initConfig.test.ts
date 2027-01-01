@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { initConfig } from '../../src/lib/initConfig.ts';
 import type { DefaultConfig } from '../../src/types.ts';
-import { fake } from '../fake.ts';
+import { fake } from '../builders.ts';
 
 describe('initConfig', () => {
     it('should merge the user array with the default one when asked to', () => {

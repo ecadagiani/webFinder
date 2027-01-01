@@ -12,7 +12,7 @@ export const SearchSchema = new Schema<Search>(
         errorMessage: String,
     },
     {
-        autoIndex: false, // MongoManager.init creates the indexes, to report their errors
+        autoIndex: false, // Database.open creates the indexes, to report their errors
         strict: true,
         minimize: true,
         versionKey: false,

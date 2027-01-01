@@ -6,8 +6,8 @@ import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { Manager } from '../../src/Manager.ts';
-import { MongoManager } from '../../src/mongo/MongoManager.ts';
-import { fake } from '../fake.ts';
+import { Database } from '../../src/mongo/Database.ts';
+import { fake } from '../builders.ts';
 
 /** What the manager reads of the process of a crawler */
 const buildChild = (state: {
@@ -190,7 +190,7 @@ describe('Manager', () => {
 
     it('should run onInit before it starts the crawlers', async (t) => {
         t.mock.method(console, 'log', () => {});
-        t.mock.method(MongoManager.prototype, 'init', () => {});
+        t.mock.method(Database, 'open', async () => fake<Database>({}));
         const manager = new Manager({ nbCrawler: 1 });
         const calls: string[] = [];
         t.mock.method(manager, '__runPlugins', async (hook: string) => {
