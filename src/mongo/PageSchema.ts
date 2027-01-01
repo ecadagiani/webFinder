@@ -22,7 +22,7 @@ export const PageSchema = new Schema<Page>(
         blocked: { type: Boolean, default: false },
     },
     {
-        autoIndex: false, // MongoManager.init creates the indexes, to report their errors
+        autoIndex: false, // Database.open creates the indexes, to report their errors
         strict: true,
         minimize: true,
         versionKey: false,
@@ -30,7 +30,7 @@ export const PageSchema = new Schema<Page>(
     },
 );
 
-// best page to crawl of a domain, see MongoManager.claimBestPage
+// best page to crawl of a domain, see PageQueue.claimBestPage
 // the last fields let it skip the pages that are waiting without reading them
 PageSchema.index({
     domain: 1,

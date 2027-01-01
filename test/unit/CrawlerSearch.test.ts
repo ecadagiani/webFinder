@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { Crawler } from '../../src/Crawler/Crawler.ts';
 import { getSearchText } from '../../src/Crawler/CrawlerSearch.ts';
-import type { TestCrawler } from '../fake.ts';
+import type { TestCrawler } from '../builders.ts';
 
 const config = {
     searchEngine: 'mine',
@@ -45,9 +45,12 @@ describe('Crawler.__search', () => {
             text: 'crawler',
             page: 1,
         }));
-        const insertPage = t.mock.fn(({ url }: { url: string }) => ({ url }));
+        const insertLinks = t.mock.fn(() => [{ url: 'https://a.com/' }]);
         const saveSearch = t.mock.fn();
-        crawler.mongoManager = { claimSearch, insertPage, saveSearch };
+        crawler.database = {
+            searches: { claimSearch, saveSearch },
+            pages: { insertLinks },
+        };
 
         const pages = await crawler.__search();
 
@@ -56,8 +59,15 @@ describe('Crawler.__search', () => {
             { engine: 'mine', text: 'crawler' },
             5,
         ]);
-        assert.deepEqual(insertPage.mock.calls[0].arguments, [
-            { url: 'https://a.com/', fetchInterest: 13 },
+        assert.deepEqual(insertLinks.mock.calls[0].arguments, [
+            [
+                {
+                    href: 'https://a.com/',
+                    domain: 'a.com',
+                    texts: ['Puppeteer'],
+                    interestScore: 13,
+                },
+            ],
         ]);
         assert.deepEqual(saveSearch.mock.calls[0].arguments, [
             { engine: 'mine', text: 'crawler', page: 1 },
@@ -72,9 +82,15 @@ describe('Crawler.__search', () => {
             search: () => Promise.reject(new Error('HTTP status 429')),
         };
         const saveFailedSearch = t.mock.fn();
-        crawler.mongoManager = {
-            claimSearch: () => ({ engine: 'mine', text: 'crawler', page: 1 }),
-            saveFailedSearch,
+        crawler.database = {
+            searches: {
+                claimSearch: () => ({
+                    engine: 'mine',
+                    text: 'crawler',
+                    page: 1,
+                }),
+                saveFailedSearch,
+            },
         };
 
         const pages = await crawler.__search();
@@ -93,7 +109,7 @@ describe('Crawler.__search', () => {
         const crawler: TestCrawler = new Crawler(config, 1);
         const search = t.mock.fn();
         crawler.searchEngine = { search };
-        crawler.mongoManager = { claimSearch: () => null };
+        crawler.database = { searches: { claimSearch: () => null } };
 
         const pages = await crawler.__search();
 
@@ -104,7 +120,7 @@ describe('Crawler.__search', () => {
     it('should do nothing when the search is off', async (t) => {
         const crawler: TestCrawler = new Crawler({}, 1);
         const claimSearch = t.mock.fn();
-        crawler.mongoManager = { claimSearch };
+        crawler.database = { searches: { claimSearch } };
 
         const pages = await crawler.__search();
 

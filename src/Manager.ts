@@ -8,17 +8,21 @@ import {
     crawlerStatusType,
     managerPluginsFolderPath,
     searchEnginesFolderPath,
-} from './constants/crawlerconstants.ts';
-import type { CrawlerStatus } from './constants/crawlerconstants.ts';
+} from './constants/constants.ts';
+import type { CrawlerStatus } from './constants/constants.ts';
 import { getCrawlerUpdate } from './lib/getCrawlerUpdate.ts';
 import { initConfig } from './lib/initConfig.ts';
 import { loadSearchEngine } from './lib/loadSearchEngine.ts';
+import { Logger } from './lib/Logger.ts';
 import type { ManagerPlugin } from './lib/ManagerPlugin.ts';
 import { wait } from './lib/tools.ts';
 import { loadPlugins, runOwnerPlugins } from './lib/toolsPlugins.ts';
 import type { HookParameters } from './lib/toolsPlugins.ts';
-import { getMaxSilence } from './mongo/getClaimDuration.ts';
-import { MongoManager } from './mongo/MongoManager.ts';
+import { Database } from './mongo/Database.ts';
+import {
+    getMaxSilence,
+    SILENCE_CHECK_INTERVAL,
+} from './mongo/getClaimDuration.ts';
 import type { Config, UserConfig } from './types.ts';
 
 const { once } = lodash;
@@ -47,7 +51,7 @@ export class Manager {
     config: Config;
     crawlerProcess: CrawlerProcess[] = [];
     // set by init
-    mongoManager!: MongoManager;
+    database!: Database;
     isStopping = false;
     __interval: NodeJS.Timeout | undefined;
     __plugins: Partial<ManagerPlugin>[] = [];
@@ -61,8 +65,10 @@ export class Manager {
         this.log('initialising');
         // only to check it: a wrong option would otherwise stop each crawler, again and again
         await loadSearchEngine(searchEnginesFolderPath, this.config);
-        this.mongoManager = new MongoManager(this.config, 'Manager');
-        await this.mongoManager.init();
+        this.database = await Database.open(
+            this.config,
+            new Logger('Manager - Mongo', this.config.debug),
+        );
 
         this.__plugins = await loadPlugins<ManagerPlugin>(
             managerPluginsFolderPath,
@@ -86,7 +92,7 @@ export class Manager {
                 if (Date.now() - lastUpdate > maxSilence)
                     this.__stopCrawler(id);
             });
-        }, 1000);
+        }, SILENCE_CHECK_INTERVAL);
         await this.__runPlugins('onStart');
     }
 
@@ -109,7 +115,7 @@ export class Manager {
         alive.forEach(({ id }) => this.__stopCrawler(id));
         await Promise.all(exits);
 
-        await this.mongoManager?.close();
+        await this.database?.close();
         this.log('stopped');
         // a plugin can hold a timer or a server that would keep the process alive
         process.exit(exitCode);

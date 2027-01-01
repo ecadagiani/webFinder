@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { searchEnginesFolderPath } from '../../src/constants/crawlerconstants.ts';
+import { searchEnginesFolderPath } from '../../src/constants/constants.ts';
 import { loadSearchEngine } from '../../src/lib/loadSearchEngine.ts';
 import Brave from '../../src/searchEngines/brave.ts';
 

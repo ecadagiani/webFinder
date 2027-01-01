@@ -161,7 +161,7 @@ export interface Domain {
     nbError: number;
     errorScore: number;
     errorDate?: Date | null;
-    /** see MongoManager.reserveLoad */
+    /** see DomainStore.reserveLoad */
     lastLoadDate?: Date | null;
     createdAt: Date;
     updatedAt: Date;

@@ -6,16 +6,17 @@ import {
     crawlerStatusType,
     crawlerPluginsFolderPath,
     searchEnginesFolderPath,
-} from '../constants/crawlerconstants.ts';
-import type { CrawlerStatus } from '../constants/crawlerconstants.ts';
+} from '../constants/constants.ts';
+import type { CrawlerStatus } from '../constants/constants.ts';
 
-import { MongoManager } from '../mongo/MongoManager.ts';
+import { Database } from '../mongo/Database.ts';
 import { loadPlugins, runOwnerPlugins } from '../lib/toolsPlugins.ts';
 import type { HookParameters } from '../lib/toolsPlugins.ts';
 import type { CrawlerPlugin } from '../lib/CrawlerPlugin.ts';
 import type { CrawlerUpdateMessage } from '../lib/getCrawlerUpdate.ts';
 import { getLaunchOptions } from '../lib/getLaunchOptions.ts';
 import { loadSearchEngine } from '../lib/loadSearchEngine.ts';
+import { Logger } from '../lib/Logger.ts';
 import type { SearchEngine } from '../lib/SearchEngine.ts';
 import { wait, withTimeout, getStartUrl } from '../lib/tools.ts';
 import { initConfig } from '../lib/initConfig.ts';
@@ -37,7 +38,6 @@ import {
     __navigate,
     __skipRefusedRedirection,
     __scoreLinks,
-    __insertLinks,
     _fetchPageData,
     fetchPage,
 } from './CrawlerFetchPage.ts';
@@ -51,7 +51,7 @@ const HEADLESS_NAME = 'HeadlessChrome';
 type Bound<T> = OmitThisParameter<T>;
 
 interface StopOptions {
-    /** see MongoManager.close */
+    /** see Database.close */
     hasFailed?: boolean;
 }
 
@@ -64,7 +64,7 @@ export class Crawler {
     browser: Browser | null = null;
     page: BrowserPage | null = null;
     // set by init
-    mongoManager!: MongoManager;
+    database!: Database;
     /** null when the search is off */
     searchEngine: SearchEngine | null = null;
     /** replaces the one of the browser, once it is known that it tells the headless mode */
@@ -93,7 +93,6 @@ export class Crawler {
     fetchPage: Bound<typeof fetchPage> = fetchPage.bind(this);
     _fetchPageData: Bound<typeof _fetchPageData> = _fetchPageData.bind(this);
     __scoreLinks: Bound<typeof __scoreLinks> = __scoreLinks.bind(this);
-    __insertLinks: Bound<typeof __insertLinks> = __insertLinks.bind(this);
     __search: Bound<typeof __search> = __search.bind(this);
     __getNewPage: Bound<typeof __getNewPage> = __getNewPage.bind(this);
     __tryToGetNewPage: Bound<typeof __tryToGetNewPage> =
@@ -126,8 +125,10 @@ export class Crawler {
             this.config,
         );
 
-        this.mongoManager = new MongoManager(this.config, `Crawler ${this.id}`);
-        await this.mongoManager.init();
+        this.database = await Database.open(
+            this.config,
+            new Logger(`Crawler ${this.id} - Mongo`, this.config.debug),
+        );
         this.__setStatus(Crawler.statusType.initialised);
         this.__plugins = await loadPlugins<CrawlerPlugin>(
             crawlerPluginsFolderPath,
@@ -269,7 +270,7 @@ export class Crawler {
         this.__setStatus(Crawler.statusType.stopping);
         await this.__runPlugins('onStop');
         await this.closeBrowser();
-        await this.mongoManager?.close({ hasFailed });
+        await this.database?.close({ hasFailed });
         this.__setStatus(Crawler.statusType.stopped);
     }
 
@@ -322,13 +323,13 @@ export class Crawler {
     }
 
     async __getStartPage() {
-        const startPage = await this.mongoManager.insertAndClaimPage(
+        const startPage = await this.database.queue.claimUrl(
             getStartUrl(this.config.start, this.id),
         );
         return (
             startPage ||
             // resume: __getNewPage would ask the search engine before the known pages of low score
-            (await this.mongoManager.claimBestPage()) ||
+            (await this.database.queue.claimBestPage()) ||
             (await this.__getNewPage())
         );
     }

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { closeDialog } from '../../src/Crawler/closeDialog.ts';
-import { fake } from '../fake.ts';
+import { fake } from '../builders.ts';
 
 describe('closeDialog', () => {
     it('should accept to leave the page', async (t) => {

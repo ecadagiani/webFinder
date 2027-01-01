@@ -1,7 +1,7 @@
 import lodash from 'lodash';
 import type { HTTPResponse, Page as BrowserPage } from 'puppeteer-core';
 
-import { maxTries } from '../constants/crawlerconstants.ts';
+import { MAX_TRIES } from '../constants/constants.ts';
 import { calculInterestScore } from './calculInterest.ts';
 import { getFailureOutcome, isTemporaryStatus } from './getFailureOutcome.ts';
 import type { NavigationError } from './getFailureOutcome.ts';
@@ -290,7 +290,7 @@ export async function __tryToFetchPage(
         const outcome = getFailureOutcome(err, this.browser?.connected);
         if (outcome === 'skip') {
             this.log(`page skipped: download - ${page.url}`);
-            await this.mongoManager.saveSkippedPage(page);
+            await this.database.pages.saveSkippedPage(page);
             return [];
         }
         if (outcome === 'retry') {
@@ -304,7 +304,7 @@ export async function __tryToFetchPage(
 
         const { httpStatus = null, blocked = false } = (err ??
             {}) as NavigationError;
-        const retryDate = await this.mongoManager.saveFailedPage(
+        const retryDate = await this.database.pages.saveFailedPage(
             page,
             message,
             { httpStatus, blocked },
@@ -313,7 +313,7 @@ export async function __tryToFetchPage(
             ? `next try after ${retryDate.toISOString()}`
             : 'given up';
         this.logError(
-            `page failed (try ${page.nbTries}/${maxTries}), ${nextTry} - ${message} - ${page.url}`,
+            `page failed (try ${page.nbTries}/${MAX_TRIES}), ${nextTry} - ${message} - ${page.url}`,
         );
         return [];
     }
@@ -375,7 +375,7 @@ export async function __skipRefusedRedirection(
     const refusedHost = getRefusedRedirection(page.url, finalUrl, this.config);
     if (!refusedHost) return false;
     this.log(`page skipped: redirected to ${refusedHost} - ${page.url}`);
-    await this.mongoManager.saveSkippedPage(page);
+    await this.database.pages.saveSkippedPage(page);
     return true;
 }
 
@@ -399,20 +399,6 @@ export function __scoreLinks(
     }));
 }
 
-export async function __insertLinks(
-    this: Crawler,
-    links: ScoredLink[],
-): Promise<Page[]> {
-    return Promise.all(
-        links.map(({ href, interestScore }) =>
-            this.mongoManager.insertPage({
-                url: href,
-                fetchInterest: interestScore,
-            }),
-        ),
-    );
-}
-
 export async function fetchPage(
     this: Crawler,
     page: ClaimedPage,
@@ -424,7 +410,7 @@ export async function fetchPage(
 
     // last, so that nothing separates the turn of this crawler from its request
     this.logTime('time to wait for the domain');
-    await wait(await this.mongoManager.reserveLoad(page.domain));
+    await wait(await this.database.domains.reserveLoad(page.domain));
     this.logTimeEnd('time to wait for the domain');
 
     this.logTime('time to navigate');
@@ -476,8 +462,8 @@ export async function fetchPage(
     // save all data
     this.logTime('time to save fetchData in mongo');
     // the links first: once the page is marked as fetched, nothing would find them again
-    const discoveredPages = await this.__insertLinks(links);
-    await this.mongoManager.saveCrawledPage(page, { ...answer, ...pageData });
+    const discoveredPages = await this.database.pages.insertLinks(links);
+    await this.database.pages.saveCrawledPage(page, { ...answer, ...pageData });
 
     this.logTimeEnd('time to save fetchData in mongo');
     return discoveredPages;

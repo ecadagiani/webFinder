@@ -2,21 +2,23 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { Crawler } from '../../src/Crawler/Crawler.ts';
-import type { TestCrawler } from '../fake.ts';
+import type { TestCrawler } from '../builders.ts';
 
 describe('Crawler.__getNewPage', () => {
     it('should first take the url of a plugin', async (t) => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
-        crawler.mongoManager = {
-            claimPluginPage: t.mock.fn(() => ({ url: 'plugin page' })),
+        crawler.database = {
+            queue: {
+                claimPluginUrl: t.mock.fn(() => ({ url: 'plugin page' })),
+            },
         };
 
         const page = await crawler.__getNewPage([]);
 
         assert.deepEqual(page, { url: 'plugin page' });
         assert.deepEqual(
-            crawler.mongoManager.claimPluginPage.mock.calls[0].arguments,
+            crawler.database.queue.claimPluginUrl.mock.calls[0].arguments,
             ['https://a.com/plugin'],
         );
     });
@@ -25,25 +27,29 @@ describe('Crawler.__getNewPage', () => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.logError = t.mock.fn();
         crawler.__plugins = [{ setNewLink: () => 'not a url' }];
-        crawler.mongoManager = {
-            claimPluginPage: t.mock.fn(),
-            claimPreviousPage: () => ({ url: 'previous page' }),
+        crawler.database = {
+            queue: {
+                claimPluginUrl: t.mock.fn(),
+                claimBestOf: () => ({ url: 'previous page' }),
+            },
         };
 
         const page = await crawler.__getNewPage([]);
 
         assert.deepEqual(page, { url: 'previous page' });
-        assert.equal(crawler.mongoManager.claimPluginPage.mock.callCount(), 0);
+        assert.equal(crawler.database.queue.claimPluginUrl.mock.callCount(), 0);
     });
 
     it('should ignore the url of a plugin that another crawler holds', async (t) => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.log = t.mock.fn();
         crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
-        crawler.mongoManager = {
-            claimPluginPage: () => null,
-            getPage: () => ({ nbTries: 1, retryDate: null }),
-            claimPreviousPage: () => ({ url: 'previous page' }),
+        crawler.database = {
+            queue: {
+                claimPluginUrl: () => null,
+                claimBestOf: () => ({ url: 'previous page' }),
+            },
+            pages: { getPage: () => ({ nbTries: 1, retryDate: null }) },
         };
 
         const page = await crawler.__getNewPage([]);
@@ -58,10 +64,12 @@ describe('Crawler.__getNewPage', () => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.log = t.mock.fn();
         crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
-        crawler.mongoManager = {
-            claimPluginPage: () => null,
-            getPage: () => ({ nbTries: 5, retryDate: null }),
-            claimPreviousPage: () => ({ url: 'previous page' }),
+        crawler.database = {
+            queue: {
+                claimPluginUrl: () => null,
+                claimBestOf: () => ({ url: 'previous page' }),
+            },
+            pages: { getPage: () => ({ nbTries: 5, retryDate: null }) },
         };
 
         await crawler.__getNewPage([]);
@@ -75,13 +83,17 @@ describe('Crawler.__getNewPage', () => {
         const crawler: TestCrawler = new Crawler({}, 1);
         crawler.log = t.mock.fn();
         crawler.__plugins = [{ setNewLink: () => 'https://a.com/plugin' }];
-        crawler.mongoManager = {
-            claimPluginPage: () => null,
-            getPage: () => ({
-                nbTries: 1,
-                retryDate: new Date('2100-01-01T10:00:00Z'),
-            }),
-            claimPreviousPage: () => ({ url: 'previous page' }),
+        crawler.database = {
+            queue: {
+                claimPluginUrl: () => null,
+                claimBestOf: () => ({ url: 'previous page' }),
+            },
+            pages: {
+                getPage: () => ({
+                    nbTries: 1,
+                    retryDate: new Date('2100-01-01T10:00:00Z'),
+                }),
+            },
         };
 
         await crawler.__getNewPage([]);
@@ -96,16 +108,18 @@ describe('Crawler.__getNewPage', () => {
             { interestMinimumScoreToContinue: 3 },
             1,
         );
-        crawler.mongoManager = {
-            claimPreviousPage: t.mock.fn(() => ({ url: 'previous page' })),
-            claimBestPage: () => ({ url: 'best page' }),
+        crawler.database = {
+            queue: {
+                claimBestOf: t.mock.fn(() => ({ url: 'previous page' })),
+                claimBestPage: () => ({ url: 'best page' }),
+            },
         };
 
         const page = await crawler.__getNewPage([{ url: 'link' }]);
 
         assert.deepEqual(page, { url: 'previous page' });
         assert.deepEqual(
-            crawler.mongoManager.claimPreviousPage.mock.calls[0].arguments,
+            crawler.database.queue.claimBestOf.mock.calls[0].arguments,
             [[{ url: 'link' }], 3],
         );
     });
@@ -115,9 +129,11 @@ describe('Crawler.__getNewPage', () => {
             { interestMinimumScoreToFetchDb: 5 },
             1,
         );
-        crawler.mongoManager = {
-            claimPreviousPage: () => null,
-            claimBestPage: t.mock.fn(() => ({ url: 'best page' })),
+        crawler.database = {
+            queue: {
+                claimBestOf: () => null,
+                claimBestPage: t.mock.fn(() => ({ url: 'best page' })),
+            },
         };
         crawler.__search = t.mock.fn();
 
@@ -126,7 +142,7 @@ describe('Crawler.__getNewPage', () => {
         assert.equal(crawler.__search.mock.callCount(), 0);
         assert.deepEqual(page, { url: 'best page' });
         assert.deepEqual(
-            crawler.mongoManager.claimBestPage.mock.calls[0].arguments,
+            crawler.database.queue.claimBestPage.mock.calls[0].arguments,
             [5],
         );
     });
@@ -141,7 +157,12 @@ describe('Crawler.__getNewPage', () => {
         }));
         claimPreviousPage.mock.mockImplementationOnce(() => null, 0);
         crawler.__search = () => [{ url: 'result' }, { url: 'other result' }];
-        crawler.mongoManager = { claimPreviousPage, claimBestPage: () => null };
+        crawler.database = {
+            queue: {
+                claimBestOf: claimPreviousPage,
+                claimBestPage: () => null,
+            },
+        };
 
         const page = await crawler.__getNewPage([]);
 
@@ -162,7 +183,9 @@ describe('Crawler.__getNewPage', () => {
         }));
         claimBestPage.mock.mockImplementationOnce(() => null, 0);
         crawler.__search = () => [];
-        crawler.mongoManager = { claimPreviousPage: () => null, claimBestPage };
+        crawler.database = {
+            queue: { claimBestOf: () => null, claimBestPage },
+        };
 
         const page = await crawler.__getNewPage([]);
 
@@ -193,15 +216,15 @@ describe('Crawler.__getStartPage', () => {
             { start: 'https://a.com/' },
             1,
         );
-        crawler.mongoManager = {
-            insertAndClaimPage: t.mock.fn(() => ({ url: 'start page' })),
+        crawler.database = {
+            queue: { claimUrl: t.mock.fn(() => ({ url: 'start page' })) },
         };
 
         const page = await crawler.__getStartPage();
 
         assert.deepEqual(page, { url: 'start page' });
         assert.deepEqual(
-            crawler.mongoManager.insertAndClaimPage.mock.calls[0].arguments,
+            crawler.database.queue.claimUrl.mock.calls[0].arguments,
             ['https://a.com/'],
         );
     });
@@ -212,16 +235,18 @@ describe('Crawler.__getStartPage', () => {
             1,
         );
         crawler.__getNewPage = () => ({ url: 'new page' });
-        crawler.mongoManager = {
-            insertAndClaimPage: () => null,
-            claimBestPage: t.mock.fn(() => ({ url: 'best page' })),
+        crawler.database = {
+            queue: {
+                claimUrl: () => null,
+                claimBestPage: t.mock.fn(() => ({ url: 'best page' })),
+            },
         };
 
         const page = await crawler.__getStartPage();
 
         assert.deepEqual(page, { url: 'best page' });
         assert.deepEqual(
-            crawler.mongoManager.claimBestPage.mock.calls[0].arguments,
+            crawler.database.queue.claimBestPage.mock.calls[0].arguments,
             [],
         );
     });
@@ -232,9 +257,8 @@ describe('Crawler.__getStartPage', () => {
             1,
         );
         crawler.__getNewPage = () => ({ url: 'new page' });
-        crawler.mongoManager = {
-            insertAndClaimPage: () => null,
-            claimBestPage: () => null,
+        crawler.database = {
+            queue: { claimUrl: () => null, claimBestPage: () => null },
         };
 
         const page = await crawler.__getStartPage();

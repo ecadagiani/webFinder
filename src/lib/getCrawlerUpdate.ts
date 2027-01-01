@@ -1,4 +1,4 @@
-import type { CrawlerStatus } from '../constants/crawlerconstants.ts';
+import type { CrawlerStatus } from '../constants/constants.ts';
 
 /** Message sent by a crawler to the manager */
 export interface CrawlerUpdateMessage {
