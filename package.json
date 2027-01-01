@@ -1,6 +1,6 @@
 {
   "name": "web-finder",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": true,
   "author": "Eden Cadagiani",
   "description": "A configurable web crawler, built on Puppeteer and MongoDB, that looks for the pages matching your criteria.",
