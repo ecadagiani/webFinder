@@ -9,7 +9,7 @@ describe('Crawl of a site by one crawler', () => {
         config: {
             start: 'http://alpha.test/',
             browserLanguage: 'fr-FR',
-            domainWhitelist: ['excluded.test'],
+            excludedHosts: ['excluded.test'],
             searchSelectors: [
                 { tag: 'widget', selector: '#widget' },
                 { tag: 'card', selector: '.card' },

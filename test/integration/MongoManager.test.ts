@@ -28,7 +28,7 @@ const config = {
     pluginTimeout: 3000,
     crawlerProcessExitWait: 2000,
     domainScoreFunction: (domain: string, nbFetch: number) => nbFetch * -5,
-    domainWhitelist: [] as string[],
+    excludedHosts: [] as string[],
 };
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -315,7 +315,7 @@ describe('MongoManager', () => {
 
         it('should ignore the stored pages of an excluded domain and of its subdomains', async () => {
             const excludingManager = new MongoManager(
-                { ...config, domainWhitelist: ['a.test'] },
+                { ...config, excludedHosts: ['a.test'] },
                 'Test exclusion',
             );
             await excludingManager.init();
@@ -338,7 +338,7 @@ describe('MongoManager', () => {
             const excludingManager = new MongoManager(
                 {
                     ...config,
-                    domainWhitelist: Array.from(
+                    excludedHosts: Array.from(
                         { length: 5000 },
                         (_, i) => `excluded-domain-${i}.test`,
                     ),

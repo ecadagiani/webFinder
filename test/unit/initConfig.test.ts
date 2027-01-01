@@ -41,7 +41,7 @@ describe('initConfig', () => {
         const config = initConfig(
             { uninterestingTag: [{ tag: 'login', impact: -9 }] },
             fake<DefaultConfig>({
-                mergeUninterestTag: true,
+                mergeUninterestingTag: true,
                 uninterestingTag: [{ tag: 'login', impact: -1 }],
             }),
         );
@@ -124,12 +124,12 @@ describe('initConfig', () => {
         const config = initConfig(
             {},
             fake<DefaultConfig>({
-                mergeDomainWhitelist: true,
-                domainWhitelist: ['libraryofbabel.info'],
+                mergeExcludedHosts: true,
+                excludedHosts: ['libraryofbabel.info'],
             }),
         );
 
-        assert.deepEqual(config.domainWhitelist, ['libraryofbabel.info']);
+        assert.deepEqual(config.excludedHosts, ['libraryofbabel.info']);
     });
 
     it('should keep an impact of 0', () => {

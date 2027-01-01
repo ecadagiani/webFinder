@@ -125,7 +125,7 @@ type MongoManagerConfig = Pick<
     | 'domainScoreFunction'
     | 'debug'
     | 'mongoSampleSize'
-    | 'domainWhitelist'
+    | 'excludedHosts'
     | 'loopMaxTimeout'
     | 'timeBetweenTwoFetch'
     | 'timeBetweenTwoFetchPerDomain'
@@ -169,10 +169,10 @@ export class MongoManager {
             domainScoreFunction,
             debug,
             mongoSampleSize,
-            domainWhitelist = [],
+            excludedHosts = [],
         } = config;
         this.config = { ...mongo, domainScoreFunction, debug, mongoSampleSize };
-        this.__excludedHosts = getHostsPattern(domainWhitelist);
+        this.__excludedHosts = getHostsPattern(excludedHosts);
         this.__claimDuration = getClaimDuration(config);
         // A hung crawler gets the same SIGTERM as a normal stop: only the age of its claim tells them apart
         this.__maxCrawlDuration = getMaxSilence(config);
@@ -659,7 +659,7 @@ export class MongoManager {
 
     /**
      * Random domains, without the excluded ones.
-     * Filtered here: MongoDB refuses the pattern of a long domainWhitelist.
+     * Filtered here: MongoDB refuses the pattern of a long excludedHosts.
      */
     async __sampleDomainIds() {
         const domains = await this.__DomainModel.aggregate<SampledDomain>([

@@ -10,7 +10,7 @@ describe('Crawl that ends with a search on SearXNG', () => {
             searchEngine: 'searxng',
             searchEngineOptions: { url: 'http://search.test/' },
             searchTags: ['web crawler'],
-            domainWhitelist: ['alpha.test'], // linked by the pages of beta.test
+            excludedHosts: ['alpha.test'], // linked by the pages of beta.test
         },
     });
 

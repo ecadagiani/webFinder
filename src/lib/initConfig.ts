@@ -37,7 +37,7 @@ export function initConfig(
             | TagOption
             | 'authorizedLinksExtensions'
             | 'authorizedURIScheme'
-            | 'domainWhitelist',
+            | 'excludedHosts',
     >(key: Key, doMerge: boolean): DefaultConfig[Key] {
         if (!doMerge) return options[key] ?? [];
         return [
@@ -87,10 +87,7 @@ export function initConfig(
             'authorizedURIScheme',
             options.mergeAuthorizedURIScheme,
         ),
-        domainWhitelist: mergeArrays(
-            'domainWhitelist',
-            options.mergeDomainWhitelist,
-        ),
+        excludedHosts: mergeArrays('excludedHosts', options.mergeExcludedHosts),
         interestTag: mergeTags(
             'interestTag',
             options.mergeInterestTag,
@@ -98,7 +95,7 @@ export function initConfig(
         ),
         uninterestingTag: mergeTags(
             'uninterestingTag',
-            options.mergeUninterestTag,
+            options.mergeUninterestingTag,
             options.uninterestingTagDefaultImpact,
         ),
         interestTagUrl: mergeTags(
@@ -108,7 +105,7 @@ export function initConfig(
         ),
         uninterestingTagUrl: mergeTags(
             'uninterestingTagUrl',
-            options.mergeUninterestTagUrl,
+            options.mergeUninterestingTagUrl,
             options.uninterestingTagUrlDefaultImpact,
         ),
     };

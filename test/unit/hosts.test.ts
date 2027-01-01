@@ -126,7 +126,7 @@ describe('getHostFilter', () => {
     const buildConfig = (
         fields?: Partial<Parameters<typeof getHostFilter>[0]>,
     ) => ({
-        domainWhitelist: [],
+        excludedHosts: [],
         crawlPrivateHosts: false,
         start: 'https://a.com/',
         ...fields,
@@ -134,7 +134,7 @@ describe('getHostFilter', () => {
 
     it('should refuse an excluded host', () => {
         const isAccepted = getHostFilter(
-            buildConfig({ domainWhitelist: ['b.com'] }),
+            buildConfig({ excludedHosts: ['b.com'] }),
         );
 
         assert.equal(isAccepted('www.b.com'), false);
@@ -166,7 +166,7 @@ describe('getHostFilter', () => {
 
     it('should refuse an excluded host even when it is the host of start', () => {
         const isAccepted = getHostFilter(
-            buildConfig({ domainWhitelist: ['a.com'] }),
+            buildConfig({ excludedHosts: ['a.com'] }),
         );
 
         assert.equal(isAccepted('a.com'), false);
