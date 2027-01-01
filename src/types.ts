@@ -62,6 +62,7 @@ interface PlainOptions {
     browserMaxPages: number | null;
     crawlInvisibleLink: boolean;
     crawlPrivateHosts: boolean;
+    respectRobotsTxt: boolean;
     interestMinimumScoreToContinue: number | null;
     interestMinimumScoreToFetchDb: number | null;
     mergeAuthorizedLinksExtensions: boolean;

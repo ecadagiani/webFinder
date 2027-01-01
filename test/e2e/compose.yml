@@ -38,6 +38,9 @@ services:
                     - many.test
                     - odd.test
                     - plugin.test
+                    - robots.test
+                    - busy-robots.test
+                    - moved-robots.test
                     - search.test
                     - visitor.test
         healthcheck:

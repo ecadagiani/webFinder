@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { getFailureOutcome } from '../../src/Crawler/getFailureOutcome.ts';
 import { NavigationError } from '../../src/Crawler/NavigationError.ts';
+import { RobotsTxtError } from '../../src/Crawler/RobotsTxtError.ts';
 import { StorageError } from '../../src/Crawler/StorageError.ts';
 
 describe('getFailureOutcome', () => {
@@ -63,6 +64,15 @@ describe('getFailureOutcome', () => {
     it('should not load a page again at once when the database has failed', () => {
         const outcome = getFailureOutcome(
             new StorageError('connection lost'),
+            true,
+        );
+
+        assert.equal(outcome, 'postpone');
+    });
+
+    it('should postpone a page whose robots.txt cannot be read', () => {
+        const outcome = getFailureOutcome(
+            new RobotsTxtError('net::ERR_ABORTED at https://a.com/robots.txt'),
             true,
         );
 

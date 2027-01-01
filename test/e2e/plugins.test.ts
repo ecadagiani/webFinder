@@ -99,12 +99,13 @@ describe('Plugins', () => {
     });
 
     it('should call the hooks of the crawler in the order of the crawl', () => {
-        const calls = getCalls('Crawler 1');
+        const calls = getCalls('Crawler 1').map(({ hook, params }) =>
+            [hook, params.url ?? params.urls].flat().join(' ').trim(),
+        );
+        const endOfSite = calls.indexOf('onNewLink') + 1; // no page is left
 
         assert.deepEqual(
-            calls.map(({ hook, params }) =>
-                [hook, params.url ?? params.urls].flat().join(' ').trim(),
-            ),
+            [...calls.slice(0, endOfSite), calls.at(-1)],
             [
                 'onInit',
                 'onStart',
@@ -122,9 +123,13 @@ describe('Plugins', () => {
                 'match http://plugin.test/visible.html',
                 'onPageIsFetched http://plugin.test/visible.html',
                 'setNewLink http://plugin.test/',
-                'onNewLink', // no page is left
+                'onNewLink',
                 'onStop',
             ],
+        );
+        // while it waits for a page: as many times as the stop leaves it
+        assert.ok(
+            calls.slice(endOfSite, -1).every((call) => call === 'setNewLink'),
         );
     });
 
@@ -139,11 +144,14 @@ describe('Plugins', () => {
         assert.equal(start, 'http://plugin.test/');
     });
 
-    it('should wait timeBetweenTwoFetch between two pages', async () => {
-        const times = (await stack.getRequests()).map(({ time }) => time);
+    it('should wait timeBetweenTwoFetch between the starts of two pages', () => {
+        // the crawler logs the url of a page when it starts it: [date] Crawler 1: url
+        const times = [
+            ...logs.matchAll(/^\[(.+)\] Crawler 1: http:\/\/plugin\.test\//gm),
+        ].map(([, date]) => Date.parse(date));
 
-        // counted by the crawler from the start of a page, a little before its request
-        const margin = 200;
+        const margin = 50; // precision of the timers
+        assert.equal(times.length, 3);
         assert.ok(times[1] - times[0] > 1500 - margin);
         assert.ok(times[2] - times[1] > 1500 - margin);
     });

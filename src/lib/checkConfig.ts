@@ -60,6 +60,7 @@ const rules: Record<Exclude<keyof UserConfig, OptionWithoutRule>, Rule> = {
     waitForBodyAppear: boolean,
     crawlInvisibleLink: boolean,
     crawlPrivateHosts: boolean,
+    respectRobotsTxt: boolean,
     mergeExcludedHosts: boolean,
     mergeAuthorizedLinksExtensions: boolean,
     mergeAuthorizedURIScheme: boolean,

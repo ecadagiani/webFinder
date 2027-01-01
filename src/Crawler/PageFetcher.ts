@@ -2,7 +2,7 @@ import type { HTTPResponse } from 'puppeteer-core';
 
 import { MAX_TRIES, NO_ANSWER } from '../constants/constants.ts';
 import { getErrorText } from '../lib/getErrorText.ts';
-import { wait } from '../lib/tools.ts';
+import { getDomain, wait } from '../lib/tools.ts';
 import type {
     Answer,
     ClaimedPage,
@@ -26,22 +26,27 @@ import {
 import { mergeMatches } from './mergeMatches.ts';
 import { NavigationError } from './NavigationError.ts';
 import { isTemporaryStatus, readAnswer } from './readAnswer.ts';
+import type { RobotsTxt } from './RobotsTxt.ts';
 import { matchSelectors } from './searchSelectors.ts';
 import { StorageError } from './StorageError.ts';
 
 // for the content added by the scripts of the page
 const MIN_CONTENT_WAIT = 500;
+// a page that leads to more sites than this one after the other has no content of its own
+const MAX_URL_CHECKS = 5;
 
 /**
  * Loads the claimed pages, reads them, and stores what becomes of them
  */
 export class PageFetcher {
     readonly #context: CrawlerContext;
+    readonly #robotsTxt: RobotsTxt;
     /** to the current attempt */
     #answer: Answer = NO_ANSWER;
 
-    constructor(context: CrawlerContext) {
+    constructor(context: CrawlerContext, robotsTxt: RobotsTxt) {
         this.#context = context;
+        this.#robotsTxt = robotsTxt;
     }
 
     /**
@@ -85,6 +90,7 @@ export class PageFetcher {
         const { config, logger, browser, database, plugins } = this.#context;
         this.#answer = NO_ANSWER;
         await browser.renewTab();
+        if (await this.#skipRefusedUrl(page, page.url)) return [];
         await plugins.run('onFetchPage', page);
 
         // last, so that nothing separates the turn of this crawler from its request
@@ -97,13 +103,12 @@ export class PageFetcher {
 
         // before the status, and from the answer: the tab does not show the url of an error without content
         const answeredUrl = response?.url() ?? browser.page.url();
-        if (await this.#skipRefusedRedirection(page, answeredUrl)) return [];
+        if (await this.#skipRefusedUrl(page, answeredUrl)) return [];
         this.#receiveAnswer(page, readAnswer(response));
         await logger.time('wait for the content', () => this.#waitForContent());
 
-        // again, as the scripts of the page can also have left it
-        const currentUrl = browser.page.url();
-        if (await this.#skipRefusedRedirection(page, currentUrl)) return [];
+        const currentUrl = await this.#checkCurrentUrl(page);
+        if (currentUrl === null) return [];
 
         const pageData: PageData = isBrowserUrl(currentUrl)
             ? { match: false, matchTags: [], language: '', links: [] }
@@ -224,15 +229,38 @@ export class PageFetcher {
     }
 
     /**
-     * Skip a page that leads to a host that the options refuse
+     * Skip a page that the options, or the robots.txt of its site, refuse
+     * @param url - of the page, or where it leads
      * @return true if the page is skipped
      */
-    async #skipRefusedRedirection(page: ClaimedPage, finalUrl: string) {
+    async #skipRefusedUrl(page: ClaimedPage, url: string) {
         const { config } = this.#context;
-        const refusedHost = getRefusedRedirection(page.url, finalUrl, config);
-        if (!refusedHost) return false;
-        await this.#skip(page, `redirected to ${refusedHost}`);
+        // first: a refused host must not receive any other request
+        const refusedHost = getRefusedRedirection(page.url, url, config);
+        if (refusedHost) {
+            await this.#skip(page, `redirected to ${refusedHost}`);
+            return true;
+        }
+        if (await this.#robotsTxt.isAllowed(url)) return false;
+        await this.#skip(
+            page,
+            `refused by the robots.txt of ${getDomain(url)}`,
+        );
         return true;
+    }
+
+    /**
+     * The scripts of a page can have left it, and leave it again while the robots.txt of a new site is read
+     * @return the url of the tab, or null if the page is skipped
+     */
+    async #checkCurrentUrl(page: ClaimedPage): Promise<string | null> {
+        const { browser } = this.#context;
+        for (let check = 1; check <= MAX_URL_CHECKS; check++) {
+            const url = browser.page.url();
+            if (await this.#skipRefusedUrl(page, url)) return null;
+            if (browser.page.url() === url) return url;
+        }
+        throw new NavigationError('the page does not stop changing its url');
     }
 
     async #skip(page: ClaimedPage, reason: string) {
