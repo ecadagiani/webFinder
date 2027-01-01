@@ -2,6 +2,8 @@ services:
     mongo:
         image: mongo:8
         restart: always
+        # Its log would hide that of webFinder
+        attach: false
         volumes:
             - ./mongo:/docker-entrypoint-initdb.d:ro
             - mongo_data:/data/db
