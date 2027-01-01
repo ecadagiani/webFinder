@@ -5,18 +5,21 @@ import path from 'node:path';
 
 import defaultConfig from '../../src/constants/defaultConfig.json' with { type: 'json' };
 
-describe('README', () => {
+describe('docs/configuration.md', () => {
     it('should name each option once, with its default value', () => {
-        const readme = fs.readFileSync(
-            path.join(import.meta.dirname, '..', '..', 'README.md'),
+        const page = fs.readFileSync(
+            path.join(
+                import.meta.dirname,
+                '..',
+                '..',
+                'docs',
+                'configuration.md',
+            ),
             'utf8',
         );
-        const [section] = readme
-            .split('\n## Configuration\n')[1]
-            .split('\n## ');
         // rows of the option tables: | `name` | `default value, in JSON` | effect |
         const documentedOptions = [
-            ...section.matchAll(/^\| `([^`]+)` +\| `([^`]+)` +\|/gm),
+            ...page.matchAll(/^\| `([^`]+)` +\| `([^`]+)` +\|/gm),
         ].map(([, name, value]) => [name, JSON.parse(value)]);
         const { mongo, ...options } = defaultConfig;
         const defaultOptions = [

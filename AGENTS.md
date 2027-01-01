@@ -2,7 +2,7 @@
 
 Configurable web crawler. From start URLs, it follows the links with the best score in Chromium, and marks in MongoDB the pages that match CSS selectors or a plugin.
 
-[README.md](README.md) describes the options, the plugin hooks, the choice of the next page, the stored fields, and the known limits. Read the section of what you change, and update it in the same change.
+[README.md](README.md) presents the project, the choice of the next page, and the known limits. `docs/` is the reference: [configuration.md](docs/configuration.md) for the options, [plugins.md](docs/plugins.md) for the hooks and the search engines, [data.md](docs/data.md) for the stored fields and the log, [run.md](docs/run.md) for the image. Read the section of what you change, and update it in the same change.
 
 ## Checks
 
@@ -30,13 +30,13 @@ No test and no check loads a third-party site. Do not start `example/` or `npm r
 - With `searchEngine`, the crawler queries this engine by itself when no stored page scores high enough. A local start URL is not enough to keep a test off the web: run it on a Docker network with `internal: true`, as `test/e2e/compose.yml` does.
 - Links to private hosts are refused, except to the hosts of `start`: a test site on `localhost`, or on a name without a dot, needs `crawlPrivateHosts`.
 - Scores include a random number, 0 to 2 by default. In a test that expects a score or an order, set `min` and `max` of `interestRandRange` to 0.
-- The parameters and the result of a hook are documented in places to change together with the call in `src/Crawler/` or `src/Manager.ts`: `src/lib/CrawlerPlugin.ts`, `src/plugins/dev.PluginTest.mts`, `example/Plugin.js`, and the README. For a manager hook: `src/lib/ManagerPlugin.ts`, `src/managerPlugins/dev.PluginManagerTest.mts`, and the README.
-- A new option needs a row in the README, which `npm test` checks, and a rule in `src/lib/checkConfig.ts` if a wrong value would break the crawl without naming it.
+- The parameters and the result of a hook are documented in places to change together with the call in `src/Crawler/` or `src/Manager.ts`: `src/lib/CrawlerPlugin.ts`, `src/plugins/dev.PluginTest.mts`, `example/Plugin.js`, and `docs/plugins.md`. For a manager hook: `src/lib/ManagerPlugin.ts`, `src/managerPlugins/dev.PluginManagerTest.mts`, and `docs/plugins.md`.
+- A new option needs a row in `docs/configuration.md`, which `npm test` checks, and a rule in `src/lib/checkConfig.ts` if a wrong value would break the crawl without naming it.
 - Node.js runs the TypeScript files as they are, and only erases the types. Write the extension in every import, import a type with `import type`, and use no syntax that needs a compilation, such as `enum`. `npm run typecheck` refuses the rest, and no test checks the types.
 - Import lodash whole (`import lodash from 'lodash'`), then take its functions: Node.js does not find its named exports.
 - Users write plugins and search engines in CommonJS or ES modules, in JavaScript or TypeScript. The image has no `package.json` at its root, and those of `src/plugins/` and `src/managerPlugins/` are empty, so Node.js guesses the format of each file from its syntax. `src/lib/CrawlerPlugin.js` and `src/lib/ManagerPlugin.js` only exist for `require('../lib/CrawlerPlugin')`: keep them.
 - ESLint reads TypeScript through `eslint.typescriptParser.js`, which erases the types. Its rules see no type, and `typescript-eslint` is left out because its versions bring a vulnerable `minimatch`: check that this has changed before you add it.
-- The arguments of `src/lib/getLaunchOptions.ts` hide that the browser is automated, and must stay consistent with each other: a value that another one contradicts is worse than the truth. Do not replace them with `page.setUserAgent`, which removes the client hints, nor with scripts that redefine `navigator`. Do not go further than what the README lists: no way around a CAPTCHA, no false hardware.
+- The arguments of `src/lib/getLaunchOptions.ts` hide that the browser is automated, and must stay consistent with each other: a value that another one contradicts is worse than the truth. Do not replace them with `page.setUserAgent`, which removes the client hints, nor with scripts that redefine `navigator`. Do not go further than what `docs/configuration.md` lists: no way around a CAPTCHA, no false hardware.
 - `puppeteer-core` downloads no browser. It launches the one of `browserOptions.executablePath`, or else of `PUPPETEER_EXECUTABLE_PATH`, which the image sets to Debian's Chromium.
 - `.npmrc` sets `ignore-scripts`, which also skips the `pre*` and `post*` scripts of `package.json`, and `min-release-age=7`, which hides the versions published less than 7 days ago.
 
