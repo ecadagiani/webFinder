@@ -17,9 +17,9 @@ interface Answer {
  * The instance must accept the json format, which is off by default.
  */
 export default class Searxng implements SearchEngine {
-    __url: URL;
-    __language: string;
-    __categories: string;
+    readonly #url: URL;
+    readonly #language: string;
+    readonly #categories: string;
 
     constructor(options: Record<string, unknown>) {
         const url = getStringOption(options, 'url');
@@ -28,22 +28,22 @@ export default class Searxng implements SearchEngine {
                 'the option "searchEngineOptions.url" must be the url of a SearXNG instance, such as "http://searxng:8080/"',
             );
         // an instance can be in a folder of its host
-        this.__url = new URL('search', url.endsWith('/') ? url : `${url}/`);
-        this.__language = getStringOption(options, 'language', 'all');
-        this.__categories = getStringOption(options, 'categories', 'general');
+        this.#url = new URL('search', url.endsWith('/') ? url : `${url}/`);
+        this.#language = getStringOption(options, 'language', 'all');
+        this.#categories = getStringOption(options, 'categories', 'general');
     }
 
     async search(
         { text, page }: SearchQuery,
         signal: AbortSignal,
     ): Promise<SearchResult[]> {
-        const url = new URL(this.__url);
+        const url = new URL(this.#url);
         url.search = new URLSearchParams({
             q: text,
             format: 'json',
             pageno: String(page),
-            language: this.__language,
-            categories: this.__categories,
+            language: this.#language,
+            categories: this.#categories,
         }).toString();
         const { results, unresponsive_engines: silentEngines = [] } =
             await fetchJson<Answer>(url, { signal });

@@ -31,10 +31,21 @@ describe('Brave', () => {
             String(url),
             'https://api.search.brave.com/res/v1/web/search?q=R%26D+crawler&count=20&offset=1&country=ALL&search_lang=en&result_filter=web&text_decorations=false',
         );
-        assert.deepEqual(options?.headers, {
-            Accept: 'application/json',
-            'X-Subscription-Token': 'secret',
-        });
+        const headers = options!.headers as Headers;
+        assert.equal(headers.get('Accept'), 'application/json');
+        assert.equal(headers.get('X-Subscription-Token'), 'secret');
+    });
+
+    it('should not tell the key in its error when the key has a line break', async () => {
+        const engine = new Brave({ apiKey: 'sec\nret' });
+
+        await assert.rejects(
+            engine.search({ text: 'crawler', page: 1 }, signal),
+            {
+                message:
+                    'a header is not valid: check that the key of the search engine has no line break',
+            },
+        );
     });
 
     it('should return an empty array when nothing is found', async (t) => {
@@ -153,6 +164,22 @@ describe('Searxng', () => {
         );
     });
 
+    it('should give the code of the failure when it has no message', async (t) => {
+        t.mock.method(globalThis, 'fetch', async () => {
+            throw new TypeError('fetch failed', {
+                cause: Object.assign(new AggregateError([]), {
+                    code: 'ECONNREFUSED',
+                }),
+            });
+        });
+        const engine = new Searxng({ url: 'http://localhost:8080/' });
+
+        await assert.rejects(
+            engine.search({ text: 'crawler', page: 1 }, signal),
+            { message: 'ECONNREFUSED' },
+        );
+    });
+
     it('should refuse an url without scheme', () => {
         assert.throws(() => new Searxng({ url: 'localhost:8080' }), {
             message:
@@ -184,9 +211,8 @@ describe('Marginalia', () => {
             String(url),
             'https://api2.marginalia-search.com/search?query=web+crawler&count=20&page=1',
         );
-        assert.deepEqual(options?.headers, {
-            Accept: 'application/json',
-            'API-Key': 'public',
-        });
+        const headers = options!.headers as Headers;
+        assert.equal(headers.get('Accept'), 'application/json');
+        assert.equal(headers.get('API-Key'), 'public');
     });
 });
