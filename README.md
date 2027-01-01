@@ -468,7 +468,7 @@ docker build --target headful --tag webfinder:headful .
 
 ## Development
 
-You need Node.js 24.12 or later, and Docker. Install the dependencies with `npm ci`.
+You need Node.js 24.12 or later, npm 11.10 or later, and Docker. Install the dependencies with `npm ci`.
 
 The code is in TypeScript, and Node.js runs it as it is: there is nothing to build.
 
