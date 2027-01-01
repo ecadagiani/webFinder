@@ -96,6 +96,7 @@ src/managerPlugins/PluginManagerTest.mts
 /.claude/skills/orchestrate/SKILL.md
 /.claude/skills/orchestrate/dev-brief.md
 /.claude/skills/orchestrate/review-brief.md
+/.claude/skills/personal-github-repos/SKILL.md
 /.claude/skills/side-session/SKILL.md
 /.cursor/rules/projects-webfinder--webfinder.mdc
 /.cursor/rules/shared--preference.mdc
@@ -124,6 +125,7 @@ src/managerPlugins/PluginManagerTest.mts
 /.cursor/skills/orchestrate/SKILL.md
 /.cursor/skills/orchestrate/dev-brief.md
 /.cursor/skills/orchestrate/review-brief.md
+/.cursor/skills/personal-github-repos/SKILL.md
 /.github/instructions/projects-webfinder--webfinder.instructions.md
 /.github/instructions/shared--preference.instructions.md
 /.github/instructions/shared--unit-tests.instructions.md
@@ -150,4 +152,5 @@ src/managerPlugins/PluginManagerTest.mts
 /.github/skills/orchestrate/SKILL.md
 /.github/skills/orchestrate/dev-brief.md
 /.github/skills/orchestrate/review-brief.md
+/.github/skills/personal-github-repos/SKILL.md
 # <<< ai-rules
