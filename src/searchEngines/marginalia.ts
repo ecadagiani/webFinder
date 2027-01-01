@@ -17,10 +17,10 @@ interface Answer {
  * Its shared key "public" often reaches its limit.
  */
 export default class Marginalia implements SearchEngine {
-    __apiKey: string;
+    readonly #apiKey: string;
 
     constructor(options: Record<string, unknown>) {
-        this.__apiKey = getStringOption(options, 'apiKey', 'public');
+        this.#apiKey = getStringOption(options, 'apiKey', 'public');
     }
 
     async search(
@@ -34,7 +34,7 @@ export default class Marginalia implements SearchEngine {
             page: String(page),
         }).toString();
         const { results } = await fetchJson<Answer>(url, {
-            headers: { 'API-Key': this.__apiKey },
+            headers: { 'API-Key': this.#apiKey },
             signal,
         });
         return results.map(({ url, title }) => ({ url, title }));

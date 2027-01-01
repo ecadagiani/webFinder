@@ -18,14 +18,14 @@ interface Answer {
  * Brave Search, with a paid key: https://api-dashboard.search.brave.com/api-reference/web/search/get
  */
 export default class Brave implements SearchEngine {
-    __apiKey: string;
-    __country: string;
-    __language: string;
+    readonly #apiKey: string;
+    readonly #country: string;
+    readonly #language: string;
 
     constructor(options: Record<string, unknown>) {
-        this.__apiKey = getStringOption(options, 'apiKey');
-        this.__country = getStringOption(options, 'country', 'ALL');
-        this.__language = getStringOption(options, 'language', 'en');
+        this.#apiKey = getStringOption(options, 'apiKey');
+        this.#country = getStringOption(options, 'country', 'ALL');
+        this.#language = getStringOption(options, 'language', 'en');
     }
 
     async search(
@@ -38,13 +38,13 @@ export default class Brave implements SearchEngine {
             q: text,
             count: String(RESULTS_PER_PAGE),
             offset: String(page - 1), // in pages
-            country: this.__country,
-            search_lang: this.__language,
+            country: this.#country,
+            search_lang: this.#language,
             result_filter: 'web',
             text_decorations: 'false', // no HTML in the titles
         }).toString();
         const { web } = await fetchJson<Answer>(url, {
-            headers: { 'X-Subscription-Token': this.__apiKey },
+            headers: { 'X-Subscription-Token': this.#apiKey },
             signal,
         });
         return (web?.results ?? []).map(({ url, title }) => ({ url, title }));
